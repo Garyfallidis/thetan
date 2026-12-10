@@ -1,4 +1,4 @@
-// Algorithm copy for the homepage. Every claim is from the Thetan paper (IEEE TPAMI 2025).
+// Algorithm copy for the homepage. Every claim is from the Thetan paper (under review).
 // The page's static text (index.html) is the TS entry; site.js swaps in the rest.
 
 export const ALGS = [
