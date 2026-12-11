@@ -265,7 +265,9 @@ export async function createTerrain(el, onHover) {
     const w = el.clientWidth, h = el.clientHeight, wide = w > 960;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.position.set(0, wide ? 25 : 27, wide ? 30 : 27);
+    // narrow boxes: back the camera off until the sheet (about ±11.5 units) fits the width
+    const k = wide ? 1 : Math.max(1, 11.5 / (Math.tan(Math.PI / 12) * camera.aspect) / Math.hypot(27, 27));
+    camera.position.set(0, wide ? 25 : 27 * k, wide ? 30 : 27 * k);
     camera.lookAt(0, 0, 0);
     if (wide) {
       // centre the terrain in the space right of the copy, measured on the capped content box

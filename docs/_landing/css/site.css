@@ -257,7 +257,7 @@ p { margin: 0; text-wrap: pretty; }
 .orders button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.5s var(--ease); }
 .orders button:active svg { transform: rotate(-180deg); }
 .synthetic { margin-top: 0.35rem; font: 0.6875rem/1.4 var(--mono); color: var(--ink-2); }
-.readout em { font-style: normal; color: var(--ink); text-decoration: underline dashed var(--spur); text-underline-offset: 0.25em; }
+.readout em { white-space: nowrap; font-style: normal; color: var(--ink); text-decoration: underline dashed var(--spur); text-underline-offset: 0.25em; }
 
 input[type="range"] { appearance: none; height: 22px; background: none; cursor: pointer; accent-color: var(--acc); }
 input[type="range"]::-webkit-slider-runnable-track {
@@ -483,7 +483,7 @@ main > section.install {
   .hero-copy { display: contents; }
   .layers { order: -2; width: auto; max-width: none; margin-bottom: 0; }
   .layers span { display: none; }
-  .terrain { order: -1; position: relative; height: 50svh; margin: 0.75rem calc(var(--gutter) * -1) 1.5rem; }
+  .terrain { order: -1; position: relative; height: min(50svh, 80vw); margin: 0.75rem calc(var(--gutter) * -1) 1.5rem; }
   .frame { display: none; }
   .steps li::before { right: 0; }
   .legend { position: static; margin-top: 2rem; max-width: 30rem; }
@@ -501,6 +501,19 @@ main > section.install {
   .console-run { grid-template-columns: minmax(0, 1fr); }
   .plot { border-left: 0; border-top: 1px solid var(--rule); max-width: 18rem; margin: 0 auto; }
   .console-code { font-size: 0.75rem; }
+  /* pills in two full rows (3 + 2) instead of 4 + a lone TBSCAN */
+  .layers { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .layers button { grid-column: span 2; justify-content: center; }
+  .layers button:nth-child(n + 4) { grid-column: span 3; }
+  /* chips fill their row; Shuffle gets a full-width row under them */
+  .orders ol { flex-basis: 100%; }
+  .orders li { flex: 1; }
+  .orders button { flex-basis: 100%; justify-content: center; margin-left: 0; }
+  .ctas .btn { flex: 1; justify-content: center; }
+  /* wrap long code lines rather than clip them; wrapped lines hang under the code */
+  .code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .console-code .ln { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 2.5rem; text-indent: -2.5rem; }
+  .console-code .no { width: 2.5rem; padding-right: 0.9rem; text-indent: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
