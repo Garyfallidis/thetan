@@ -15,6 +15,8 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&family=STIX+Two+Text:ital,wght@0,400..700;1,400..700&display=swap">
   <link rel="stylesheet" href="css/site.css">
   <script type="module" src="js/site.js"></script>
+  <script type="module" src="js/walkthrough.js"></script>
+  <script type="module" src="js/playground.js"></script>
 </head>
 <body>
 <!--
@@ -121,6 +123,151 @@ FIRST VIEWPORT: full-bleed WebGL terrain inside a ruled sheet frame. Upper left:
     if ‖x − μ‖ &lt; θ: join μ, update its mean
     else:           open a new cluster at x</code></pre>
       </figure>
+    </section>
+
+    <!-- One real TB run, replayed step by step. js/walkthrough.js draws the figure
+         and follows the scroll; this section does not change with the algorithm pills. -->
+    <section id="walkthrough" class="walk">
+      <div class="head">
+        <h2>Two passes. One idea: <em>let the centroids arrive first.</em></h2>
+        <p>The figure follows one real run of Thetan Berserker, computed in your browser on 150 points drawn from 5 Gaussians, with <span class="theta">θ</span> = 3.6. Scroll, and each step of Algorithm 2 plays as a short loop.</p>
+      </div>
+
+      <div class="walk-grid">
+        <div class="walk-steps">
+          <article class="walk-step" data-step="1">
+            <p class="step-num">Step 01 <span>Alg. 2 · lines 3–5</span></p>
+            <h3>Pass 1 · Thetan Sequential</h3>
+            <p>Shuffle the data, then visit each point exactly once. A point joins the nearest centroid if it is closer than θ, and that centroid's running mean moves toward it. Otherwise the point opens a new cluster.</p>
+            <pre class="rule"><code><span class="kw">for</span> x <span class="kw">in</span> shuffle(X):
+    μ ← nearest centroid
+    <span class="kw">if</span> ‖x − μ‖ &lt; θ:  join μ, update its mean
+    <span class="kw">else</span>:            open a new cluster at x</code></pre>
+            <p class="muted">Fast and online, but order-sensitive: centroids are still moving, so an early point can open a cluster <em>between</em> two true groups.</p>
+          </article>
+
+          <article class="walk-step" data-step="2">
+            <p class="step-num">Step 02 <span>Alg. 2 · lines 6–7</span></p>
+            <h3>Cleanup · TS on the centroids</h3>
+            <p>Run the very same TS on the centroids alone. Centroids within θ of each other land in one group. The oldest is kept, and the rest are flagged as <span class="flag">spurious</span> (ζ₁).</p>
+            <p class="muted">No new machinery: TB reuses TS on the data, on the centroids, and on both together.</p>
+          </article>
+
+          <article class="walk-step" data-step="3">
+            <p class="step-num">Step 03 <span>Alg. 2 · lines 8–10</span></p>
+            <h3>Delete &amp; reassign</h3>
+            <p>Spurious centroids are deleted. Their points move to the nearest surviving centroid, and centroids are recomputed from the labels (M⋆₂).</p>
+            <p class="muted">This removes duplicates, but it cannot undo early assignments. Hence a second pass.</p>
+          </article>
+
+          <article class="walk-step" data-step="4">
+            <p class="step-num">Step 04 <span>Alg. 2 · lines 11–13</span></p>
+            <h3>Pass 2 · Prepend, then re-shuffle</h3>
+            <p>The key move. The cleaned centroids are placed <em>in front of</em> a fresh permutation of the data, M⋆₂ ∪ X₂. Every berserker claims its territory before the first data point arrives.</p>
+            <p class="muted">Each point is now compared with near-final centroids instead of whichever points happened to come first.</p>
+          </article>
+
+          <article class="walk-step" data-step="5">
+            <p class="step-num">Step 05 <span>Alg. 2 · lines 14–19</span></p>
+            <h3>Second cleanup · a fixed point</h3>
+            <p>A last cleanup removes the few spurious centroids that outliers create in pass 2, and the permutation is inverted. TB returns centroids M⋆ and labels λ⋆.</p>
+            <p class="muted">Two passes suffice. Running up to 14 iterations gives no further gain in NMI (paper, Fig. 8B).</p>
+          </article>
+        </div>
+
+        <aside class="fig" aria-label="One run of Thetan Berserker, step by step">
+          <div class="fig-card">
+            <ol class="fig-steps">
+              <li><button type="button" data-go="1"><span>1</span>Pass 1</button></li>
+              <li><button type="button" data-go="2"><span>2</span>Find duplicates</button></li>
+              <li><button type="button" data-go="3"><span>3</span>Merge</button></li>
+              <li><button type="button" data-go="4"><span>4</span>Pass 2</button></li>
+              <li><button type="button" data-go="5"><span>5</span>Final</button></li>
+            </ol>
+            <div class="fig-stage"><canvas></canvas></div>
+            <p class="fig-caption" data-fig="caption" aria-live="polite"></p>
+            <p class="fig-stats" data-fig="stats"></p>
+            <div class="fig-algo">
+              <p class="algo-title"><span>Algorithm 2</span> lines in this step</p>
+              <ol class="algo-lines">
+                <li data-l="1"><b>Input:</b> data X ∈ ℝ<sup>n×d</sup>, parameter θ &gt; 0</li>
+                <li data-l="2"><b>Output:</b> clustering C⋆ = {M⋆, λ⋆}</li>
+                <li data-l="3">π₁ ∼ Unif(S<sub>n</sub>)<i>draw permutation</i></li>
+                <li data-l="4">X₁ ← X[π₁]<i>permute data</i></li>
+                <li data-l="5">{M₁, λ₁} ← <b>TS</b>(X₁, θ)<i>first pass</i></li>
+                <li data-l="6">{M̂₁, λ̂₁} ← <b>TS</b>(M₁, θ)<i>cluster centroids</i></li>
+                <li data-l="7">{ζ₁, λ₁} ← candidates(M₁, λ̂₁, λ₁)<i>find errors</i></li>
+                <li data-l="8">M₂ ← M₁ \ ζ₁<i>delete spurious</i></li>
+                <li data-l="9">λ₂ ← reassign(X₁, M₂, λ₁)</li>
+                <li data-l="10">M⋆₂ ← centroids(X₁, λ₂)</li>
+                <li data-l="11">π₂ ∼ Unif(S<sub>n</sub>)<i>new permutation</i></li>
+                <li data-l="12">X₂ ← X[π₂]</li>
+                <li data-l="13">{M₃, λ₃} ← <b>TS</b>(M⋆₂ ∪ X₂, θ)<i>second pass</i></li>
+                <li data-l="14">{M̂₃, λ̂₃} ← <b>TS</b>(M₃, θ)</li>
+                <li data-l="15">{ζ₂, λ₃} ← candidates(M₃, λ̂₃, λ₃)</li>
+                <li data-l="16">M′₃ ← M₃ \ ζ₂</li>
+                <li data-l="17">λ′₃ ← reassign(X₂, M′₃, λ₃)</li>
+                <li data-l="18">λ⋆ ← λ′₃[π₂⁻¹]<i>invert permutation</i></li>
+                <li data-l="19">M⋆ ← centroids(X, λ⋆)</li>
+              </ol>
+              <button class="fig-more" type="button" aria-expanded="false" data-algo-toggle>Show all 19 lines</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- The θ playground: TB and TS rerun on every slider move. js/playground.js. -->
+    <section id="playground" class="play">
+      <div class="head">
+        <h2><em class="theta">θ</em> is the only knob.</h2>
+        <p>Theorem 1 gives the rule: choose θ above the widest cluster and below the narrowest gap, and a single pass recovers every cluster with no splits and no merges. In practice, set θ to the largest expected cluster diameter. When unsure, err small.</p>
+      </div>
+
+      <div class="play-grid">
+        <figure class="play-map">
+          <div class="play-map-canvas"><canvas role="img" aria-label="Clusters found at the chosen θ"></canvas></div>
+          <figcaption class="play-legend">
+            <span><i class="lg-dot"></i>centroid</span>
+            <span><i class="lg-ring"></i>θ around it, to scale</span>
+            <span><i class="lg-hollow"></i>outlier cluster, fewer than 8 points</span>
+          </figcaption>
+        </figure>
+
+        <div class="play-panel">
+          <div class="control">
+            <label for="play-theta"><span class="theta">θ</span> <output for="play-theta">3.8</output></label>
+            <input id="play-theta" type="range" min="1.5" max="9" step="0.1" value="3.8">
+          </div>
+
+          <div class="seg" role="radiogroup" aria-label="Method">
+            <button type="button" role="radio" aria-checked="false" data-method="ts">TS · one pass</button>
+            <button type="button" role="radio" aria-checked="true" data-method="tb">TB · two passes</button>
+          </div>
+
+          <dl class="play-readout">
+            <div><dt>Clusters inferred</dt><dd><b data-play="k">–</b></dd></div>
+            <div><dt>True clusters</dt><dd data-play="truek">12</dd></div>
+            <div><dt>ARI vs truth</dt><dd data-play="ari">–</dd></div>
+            <div><dt>Runtime</dt><dd data-play="ms">–</dd></div>
+          </dl>
+          <p class="play-note" data-play="outliers"></p>
+
+          <div class="sweep">
+            <div class="sweep-head">
+              <p>Clusters inferred across θ</p>
+              <p class="sweep-legend"><span class="sw sw-tb"></span>TB <span class="sw sw-ts"></span>TS <span class="sw sw-true"></span>true K</p>
+            </div>
+            <div class="sweep-chart" data-sweep><p class="sweep-wait">Sweeping θ…</p></div>
+          </div>
+
+          <div class="play-actions">
+            <button class="btn" type="button" data-play-action="shuffle">Reshuffle order</button>
+            <button class="btn" type="button" data-play-action="data">New data</button>
+          </div>
+          <p class="play-foot">Twelve unit Gaussians, computed live in your browser on a single thread.</p>
+        </div>
+      </div>
     </section>
 
     <section id="evidence" class="evidence">
