@@ -5,10 +5,7 @@
 // the pinned figure choose which loop plays.
 
 import * as T from './tbtrace.js';
-import { CLUSTER, INKS, assignColors, currentTheme, onThemeChange, rgbOf } from './hues.js';
-
-const SPUR_HEX = { light: '#d92d3a', dark: '#ff3d6e' };
-const ACCENT_HEX = { light: '#cc3f0a', dark: '#ff6a2b' };
+import { INKS, accent, currentTheme, onAccentChange, onThemeChange, pin, territory } from './draw.js';
 
 const THETA = 3.6;
 const CENTERS = [[-9.5, 2.5], [-3.5, -4], [1.5, 4], [7, -2.5], [10.5, 4.5]];
@@ -19,14 +16,11 @@ const DATA_SEED = 2;
 const RUN_SEED = 3;
 
 // colours for the current theme, as "r, g, b" (one figure per page, so module state is fine)
-let INK, DUST, ACCENT, SPUR, HALO, GRID, GLOW, HUES;
+// spurious things are drawn in grey (DUST), not in a colour of their own
+let INK, DUST, ACCENT, HALO, GRID;
 function applyColors(theme) {
-  const dark = theme === 'dark';
   ({ ink: INK, dust: DUST, halo: HALO, grid: GRID } = INKS[theme]);
-  ACCENT = rgbOf(ACCENT_HEX[theme]);
-  SPUR = rgbOf(SPUR_HEX[theme]);
-  GLOW = dark;
-  HUES = CLUSTER[theme].map(rgbOf);
+  ACCENT = accent();
 }
 applyColors(currentTheme());
 const rgba = (c, a) => `rgba(${c}, ${Math.max(0, Math.min(1, a)).toFixed(3)})`;
@@ -36,6 +30,9 @@ const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const lerp = (a, b, t) => a + (b - a) * t;
 const SUB = '₀₁₂₃₄₅₆₇₈₉';
 const nameOf = (k) => `c${String(k).replace(/\d/g, (d) => SUB[d])}`;
+// captions as HTML: subscript digits and ⋆ become <sub>/<sup>, since the text font lacks those glyphs
+const math = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  .replace(/⋆/g, '<sup>*</sup>').replace(/[₀-₉]+/g, (d) => `<sub>${[...d].map((ch) => SUB.indexOf(ch)).join('')}</sub>`);
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 const word = (v) => WORDS[v] ?? String(v);
 const TAU = Math.PI * 2;
@@ -125,17 +122,8 @@ function buildModel() {
     lab4[i2] = tr.cand2.isCandidate[c] ? tr.cand2.keeperOf[c] : c;
   }
 
-  // every centroid name gets a hue; the clusters that survive choose first,
-  // so the final answer shows distinct colours and each duplicate differs from its twin
-  const names = tr.K1 + tr.K3 - tr.priorK;
-  const P = new Float64Array(names * 2);
-  for (let k = 0; k < tr.K1; k++) { P[k * 2] = tr.M1[k * 2]; P[k * 2 + 1] = tr.M1[k * 2 + 1]; }
-  for (let c = tr.priorK; c < tr.K3; c++) { const k = name3[c]; P[k * 2] = tr.M3[c * 2]; P[k * 2 + 1] = tr.M3[c * 2 + 1]; }
-  const survivors = name3.filter((_, c) => !tr.cand2.isCandidate[c]);
-  const hueOf = assignColors(P, names, 2, [...new Set([...survivors, ...Array.from({ length: names }, (_, k) => k)])]);
-
   return {
-    X, y, n, K: CENTERS.length, hueOf, tr, res, p1, p2, lab1, vis1, firstOf, lab2, M2, lab3, vis2, name3, finalOf, lab4,
+    X, y, n, K: CENTERS.length, tr, res, p1, p2, lab1, vis1, firstOf, lab2, M2, lab3, vis2, name3, finalOf, lab4,
     ari: T.adjustedRandIndex(y, res.labels),
   };
 }
@@ -149,7 +137,7 @@ function mountFigure(root, { reduced = false } = {}) {
   const statEl = root.querySelector('[data-fig="stats"]');
   const m = buildModel();
   const { X, n, tr } = m;
-  const hue = (name) => HUES[m.hueOf[name]];
+  const SPUR = 'spurious';
 
   // world -> canvas
   let W = 0, H = 0, sc = 1, ox = 0, oy = 0;
@@ -207,42 +195,48 @@ function mountFigure(root, { reduced = false } = {}) {
     }
   }
 
+  // a label such as c₀: the web fonts have no subscript digits, so the digits are drawn small and low
   function tag(x, y, text, color, dy = -16) {
-    ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
-    ctx.textAlign = 'center';
+    const BIG = '600 12px "IBM Plex Mono", ui-monospace, monospace', SMALL = '500 9px "IBM Plex Mono", ui-monospace, monospace';
+    // runs of plain text and of subscript digits, each with its font, width and drop
+    const runs = text.split(/([₀-₉]+)/).filter(Boolean).map((r) => {
+      const low = /[₀-₉]/.test(r), s = low ? [...r].map((ch) => SUB.indexOf(ch)).join('') : r;
+      ctx.font = low ? SMALL : BIG;
+      return { s, font: ctx.font, w: ctx.measureText(s).width, dy: low ? 3 : 0 };
+    });
+    const width = runs.reduce((a, r) => a + r.w, 0), half = width / 2 + 4;
+    // kept inside the canvas, with a halo so it stays legible over points and spokes
+    let tx = Math.min(W - half, Math.max(half, px(x))) - width / 2;
+    const Y0 = py(y) + dy;
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
-    // kept inside the canvas, with a dark halo so it stays legible over points and spokes
-    const half = ctx.measureText(text).width / 2 + 4;
-    const X0 = Math.min(W - half, Math.max(half, px(x))), Y0 = py(y) + dy;
     ctx.lineJoin = 'round';
     ctx.lineWidth = 4;
     ctx.strokeStyle = rgba(HALO, 0.9);
-    ctx.strokeText(text, X0, Y0);
     ctx.fillStyle = color;
-    ctx.fillText(text, X0, Y0);
+    for (const r of runs) {
+      ctx.font = r.font;
+      ctx.strokeText(r.s, tx, Y0 + r.dy);
+      ctx.fillText(r.s, tx, Y0 + r.dy);
+      tx += r.w;
+    }
   }
 
-  function centroid(x, y, color, scale = 1, label = null, labelColor = null) {
+  // the hero's ▼ mark; a spurious centroid is hollow and grey
+  function centroid(x, y, kind = null, scale = 1, label = null, labelAlpha = 1) {
     if (scale <= 0.01) return;
-    const X0 = px(x), Y0 = py(y);
-    ctx.save();
-    if (GLOW) { ctx.shadowColor = rgba(color, 0.9); ctx.shadowBlur = 14 * scale; }
-    ctx.beginPath();
-    ctx.arc(X0, Y0, 5 * scale, 0, TAU);
-    ctx.fillStyle = rgba(color, 1);
-    ctx.fill();
-    ctx.restore();
-    ctx.beginPath();
-    ctx.arc(X0, Y0, 2 * scale, 0, TAU);
-    ctx.fillStyle = GLOW ? 'rgba(255, 244, 236, 0.95)' : 'rgba(255, 255, 255, 0.95)';
-    ctx.fill();
-    if (label) tag(x, y, label, labelColor || rgba(INK, 0.85 * Math.min(1, scale)));
+    const spur = kind === SPUR;
+    pin(ctx, px(x), py(y), 6 * scale, spur ? DUST : ACCENT, HALO, { hollow: spur });
+    if (label) tag(x, y, label, rgba(INK, 0.9 * Math.min(1, scale) * labelAlpha));
   }
 
-  // every point with a spoke to the centroid it belongs to, in that cluster's hue;
+  // a centroid's θ territory, to scale
+  const land = (x, y, opts) => territory(ctx, px(x), py(y), (opts?.r ?? THETA) * sc, ACCENT, INK, opts);
+
+  // every point with a spoke to the centroid it belongs to, in ink (grey while spurious);
   // `where(i)` returns the centroid as [x, y], or null while the point is unread
-  function members(where, { alpha = 1, red = null, hueOf = null } = {}) {
-    const colorOf = (i) => (red && red(i) ? SPUR : hueOf ? hueOf(i) : DUST);
+  function members(where, { alpha = 1, red = null } = {}) {
+    const colorOf = (i) => (red && red(i) ? DUST : INK);
     const groups = new Map();
     for (let i = 0; i < n; i++) {
       const c = where(i);
@@ -258,15 +252,15 @@ function mountFigure(root, { reduced = false } = {}) {
         ctx.moveTo(px(X[i * 2]), py(X[i * 2 + 1]));
         ctx.lineTo(px(c[0]), py(c[1]));
       }
-      ctx.strokeStyle = rgba(key, 0.2 * alpha);
+      ctx.strokeStyle = rgba(key, (key === INK ? 0.16 : 0.3) * alpha);
       ctx.lineWidth = 1;
       ctx.stroke();
     }
     for (let i = 0; i < n; i++) {
       const c = where(i);
       ctx.beginPath();
-      ctx.arc(px(X[i * 2]), py(X[i * 2 + 1]), c ? 2.5 : 1.9, 0, TAU);
-      ctx.fillStyle = c ? rgba(colorOf(i), 0.9 * alpha) : rgba(DUST, 0.22);
+      ctx.arc(px(X[i * 2]), py(X[i * 2 + 1]), c ? 2.5 : 2, 0, TAU);
+      ctx.fillStyle = c ? rgba(colorOf(i), 0.85 * alpha) : rgba(DUST, 0.45);
       ctx.fill();
     }
   }
@@ -300,12 +294,16 @@ function mountFigure(root, { reduced = false } = {}) {
     const K = j >= 0 && u >= 0.62 ? made[j + 1] : made[mDone];
     const pos = (k) => (j >= 0 && k < made[j] ? mix(at(Cprev, k), at(C, k), result) : at(C, k));
 
-    members((i) => (i !== cur && m.vis1[i] < mDone ? pos(m.lab1[i]) : null), { hueOf: (i) => hue(m.lab1[i]) });
+    members((i) => (i !== cur && m.vis1[i] < mDone ? pos(m.lab1[i]) : null));
+    for (let k = 0; k < K; k++) {
+      const born = visitTime1(tr.labels1.indexOf(k));
+      land(...pos(k), { r: THETA * ease(seg(t - born, 0, 0.35)) });
+    }
     for (let k = 0; k < K; k++) {
       const [x, y] = pos(k);
       const born = visitTime1(tr.labels1.indexOf(k));
-      centroid(x, y, hue(k), 1 + 0.6 * Math.exp(-Math.max(0, t - born) / 0.18), nameOf(k));
-      pop(x, y, t - born, hue(k));
+      centroid(x, y, null, 1 + 0.6 * Math.exp(-Math.max(0, t - born) / 0.18), nameOf(k));
+      pop(x, y, t - born, ACCENT);
     }
 
     let caption, read = mDone;
@@ -327,7 +325,7 @@ function mountFigure(root, { reduced = false } = {}) {
       }
       if (!isNew && u >= 0.62) {
         const [cx, cy] = pos(tr.labels1[j]);
-        line(x, y, lerp(x, cx, result), lerp(y, cy, result), rgba(hue(tr.labels1[j]), 0.85), 1.4);
+        line(x, y, lerp(x, cx, result), lerp(y, cy, result), rgba(ACCENT, 0.9), 1.4);
       }
       ctx.beginPath();
       ctx.arc(px(x), py(y), 3.2, 0, TAU);
@@ -356,18 +354,18 @@ function mountFigure(root, { reduced = false } = {}) {
     const M1 = tr.M1, K1 = tr.K1;
     const scanned = Math.min(K1, Math.floor(seg(t, S2.scanStart, S2.scanEnd) * K1 + (t >= S2.scanStart ? 1 : 0)));
     const flagged = (k) => isCand1(k) && k < scanned;
-    members((i) => at(M1, m.lab1[i]), { alpha: 0.75, red: (i) => flagged(m.lab1[i]), hueOf: (i) => hue(m.lab1[i]) });
+    members((i) => at(M1, m.lab1[i]), { alpha: 0.75, red: (i) => flagged(m.lab1[i]) });
     const ring = seg(t, 0, 0.5);
-    for (let k = 0; k < K1; k++) circle(...at(M1, k), THETA, rgba(flagged(k) ? SPUR : hue(k), 0.4 * ring), null, [4, 5]);
+    for (let k = 0; k < K1; k++) land(...at(M1, k), { alpha: ring, spurious: flagged(k) });
     let last = -1;
     for (let k = 0; k < K1; k++) {
       const [x, y] = at(M1, k);
       if (flagged(k)) {
         last = k;
         const keep = tr.cand1.keeperOf[k];
-        line(x, y, ...at(M1, keep), rgba(SPUR, 0.9), 1.5);
-        centroid(x, y, SPUR, 1.15, `${nameOf(k)} · spurious`, rgba(SPUR, 1));
-      } else centroid(x, y, hue(k), 1, nameOf(k));
+        line(x, y, ...at(M1, keep), rgba(INK, 0.8), 1.2, [3, 3]);
+        centroid(x, y, SPUR, 1.15, `${nameOf(k)} · spurious`);
+      } else centroid(x, y, null, 1, nameOf(k));
     }
     const scanning = scanned - 1;
     if (t >= S2.scanStart && t < S2.scanEnd && scanning >= 0) circle(...at(M1, scanning), 12 / sc, rgba(INK, 0.9), null, null, 1.5);
@@ -394,14 +392,18 @@ function mountFigure(root, { reduced = false } = {}) {
     members((i) => {
       const k = m.lab1[i];
       return isCand1(k) ? mix(at(M1, k), survPos(m.lab2[i]), swing) : survPos(k);
-    }, { red: (i) => isCand1(m.lab1[i]) && swing < 0.5, hueOf: (i) => hue(m.lab2[i]) });
+    }, { red: (i) => isCand1(m.lab1[i]) && swing < 0.5 });
+    for (let k = 0; k < K1; k++) {
+      if (!isCand1(k)) land(...survPos(k));
+      else if (gone < 1) land(...at(M1, k), { alpha: 1 - gone, spurious: true });
+    }
     for (let k = 0; k < K1; k++) {
       if (isCand1(k)) {
         if (gone >= 1) continue;
         const [x, y] = at(M1, k);
-        line(x, y, ...at(M1, tr.cand1.keeperOf[k]), rgba(SPUR, 0.9 * (1 - gone)), 1.5);
-        centroid(x, y, SPUR, 1.15 * (1 - gone), gone < 0.5 ? `${nameOf(k)} · spurious` : null, rgba(SPUR, 1 - gone * 2));
-      } else centroid(...survPos(k), hue(k), 1, nameOf(k));
+        line(x, y, ...at(M1, tr.cand1.keeperOf[k]), rgba(INK, 0.8 * (1 - gone)), 1.2, [3, 3]);
+        centroid(x, y, SPUR, 1.15 * (1 - gone), gone < 0.5 ? `${nameOf(k)} · spurious` : null, 1 - gone * 2);
+      } else centroid(...survPos(k), null, 1, nameOf(k));
     }
     const moved = m.lab1.reduce((a, k) => a + (isCand1(k) ? 1 : 0), 0);
     const names = tr.cand1.candidates.map(nameOf).join(' and ');
@@ -423,11 +425,11 @@ function mountFigure(root, { reduced = false } = {}) {
     const C = snaps[mDone], K = made[mDone];
     const clear = seg(t, ...S4.clear), claim = ease(seg(t, ...S4.claim));
     // the end of step 3 fades out, then pass 2 reads the points again
-    if (clear < 1) members((i) => at(m.M2, m.lab2[i]), { alpha: 1 - clear, hueOf: (i) => hue(m.lab2[i]) });
-    if (t >= S4.read[0]) members((i) => (m.vis2[i] < mDone ? at(C, m.lab3[i]) : null), { hueOf: (i) => hue(m.name3[m.lab3[i]]) });
+    if (clear < 1) members((i) => at(m.M2, m.lab2[i]), { alpha: 1 - clear });
+    if (t >= S4.read[0]) members((i) => (m.vis2[i] < mDone ? at(C, m.lab3[i]) : null));
     else if (clear >= 1) members(() => null);
     for (let c = 0; c < tr.priorK; c++) {
-      circle(...at(C, c), THETA * claim, rgba(hue(m.name3[c]), 0.6), rgba(hue(m.name3[c]), 0.08), null, 1.2);
+      land(...at(C, c), { r: THETA * claim });
     }
     let newest = null;
     for (let c = 0; c < K; c++) {
@@ -435,9 +437,9 @@ function mountFigure(root, { reduced = false } = {}) {
       if (c >= tr.priorK) {
         const born = visitTime4(tr.labels3.indexOf(c));
         newest = { c, born };
-        centroid(x, y, hue(m.name3[c]), 1 + 0.6 * Math.exp(-Math.max(0, t - born) / 0.18), `${nameOf(m.name3[c])} · new`);
-        pop(x, y, t - born, hue(m.name3[c]));
-      } else centroid(x, y, hue(m.name3[c]), 1, nameOf(m.name3[c]));
+        centroid(x, y, null, 1 + 0.6 * Math.exp(-Math.max(0, t - born) / 0.18), `${nameOf(m.name3[c])} · new`);
+        pop(x, y, t - born, ACCENT);
+      } else centroid(x, y, null, 1, nameOf(m.name3[c]));
     }
     let caption;
     if (t < S4.claim[1] - 0.3) caption = `M⋆₂ goes first. Each of the ${tr.priorK} centroids claims its ground before any point is read.`;
@@ -455,7 +457,7 @@ function mountFigure(root, { reduced = false } = {}) {
 
   function step5(t) {
     const M3 = tr.M3, K3 = tr.K3;
-    const ring = seg(t, ...S5.ring) * (1 - seg(t, ...S5.settle));
+    const ring = seg(t, ...S5.ring);
     const flagged = t >= S5.flag;
     const gone = ease(seg(t, ...S5.fade)), swing = ease(seg(t, ...S5.swing)), settle = ease(seg(t, ...S5.settle));
     const survPos = (c) => mix(at(M3, c), finalPos(c), settle);
@@ -464,16 +466,19 @@ function mountFigure(root, { reduced = false } = {}) {
       return isCand2(c) ? mix(at(M3, c), survPos(m.lab4[i]), swing) : survPos(c);
     }, {
       red: (i) => flagged && isCand2(m.lab3[i]) && swing < 0.5,
-      hueOf: (i) => hue(m.name3[isCand2(m.lab3[i]) && swing >= 0.5 ? m.lab4[i] : m.lab3[i]]),
     });
-    for (let c = 0; c < K3; c++) if (!isCand2(c) || gone < 1) circle(...at(M3, c), THETA, rgba(isCand2(c) && flagged ? SPUR : hue(m.name3[c]), 0.4 * ring), null, [4, 5]);
+    // survivors keep their territory into the final answer; the spurious one fades with its centroid
+    for (let c = 0; c < K3; c++) {
+      if (!isCand2(c)) land(...survPos(c), { alpha: ring });
+      else if (gone < 1) land(...at(M3, c), { alpha: ring * (1 - gone), spurious: flagged });
+    }
     for (let c = 0; c < K3; c++) {
       if (isCand2(c) && flagged) {
         if (gone >= 1) continue;
         const [x, y] = at(M3, c);
-        line(x, y, ...at(M3, tr.cand2.keeperOf[c]), rgba(SPUR, 0.9 * (1 - gone)), 1.5);
-        centroid(x, y, SPUR, 1.15 * (1 - gone), gone < 0.5 ? `${nameOf(m.name3[c])} · spurious` : null, rgba(SPUR, 1 - gone * 2));
-      } else if (!isCand2(c) || !flagged) centroid(...(isCand2(c) ? at(M3, c) : survPos(c)), hue(m.name3[c]), 1, nameOf(m.name3[c]));
+        line(x, y, ...at(M3, tr.cand2.keeperOf[c]), rgba(INK, 0.8 * (1 - gone)), 1.2, [3, 3]);
+        centroid(x, y, SPUR, 1.15 * (1 - gone), gone < 0.5 ? `${nameOf(m.name3[c])} · spurious` : null, 1 - gone * 2);
+      } else if (!isCand2(c) || !flagged) centroid(...(isCand2(c) ? at(M3, c) : survPos(c)), null, 1, nameOf(m.name3[c]));
     }
     const done = seg(t, S5.settle[1], S5.settle[1] + 0.5);
     if (done > 0) {
@@ -518,7 +523,7 @@ function mountFigure(root, { reduced = false } = {}) {
     const t = frozen ?? (reduced ? s.dur - 0.01 : ((now - start) / 1000) % s.dur);
     backdrop();
     const info = s.draw(t);
-    if (info.caption !== lastCaption) { capEl.textContent = info.caption; lastCaption = info.caption; }
+    if (info.caption !== lastCaption) { capEl.innerHTML = math(info.caption); lastCaption = info.caption; }
     statEl.textContent = info.stats;
   }
   function loop(now) {
@@ -549,8 +554,6 @@ function mountFigure(root, { reduced = false } = {}) {
 
 // ---------- the section: steps scroll past, the figure follows ----------
 
-const STEP_LINES = { 1: [3, 4, 5], 2: [6, 7], 3: [8, 9, 10], 4: [11, 12, 13], 5: [14, 15, 16, 17, 18, 19] };
-
 const section = document.querySelector('.walk');
 if (section) {
   const $$ = (s) => [...section.querySelectorAll(s)];
@@ -559,19 +562,12 @@ if (section) {
   // ?debug exposes the figure so frames can be stepped from the console
   if (new URLSearchParams(location.search).has('debug')) window.__walk = figure;
 
-  const steps = $$('.walk-step'), pills = $$('.fig-steps button'), lines = $$('.algo-lines li');
+  const steps = $$('.walk-step'), pills = $$('.fig-steps button');
 
   pills.forEach((b) => b.addEventListener('click', () => {
     section.querySelector(`.walk-step[data-step="${b.dataset.go}"]`)
       .scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
   }));
-
-  const toggle = section.querySelector('[data-algo-toggle]');
-  toggle.addEventListener('click', () => {
-    const full = toggle.closest('.fig-algo').classList.toggle('full');
-    toggle.setAttribute('aria-expanded', String(full));
-    toggle.textContent = full ? 'Show this step only' : 'Show all 19 lines';
-  });
 
   function sync() {
     // on narrow screens the figure pins to the top, so steps are read lower down
@@ -584,8 +580,6 @@ if (section) {
     }
     steps.forEach((s) => s.classList.toggle('active', +s.dataset.step === step));
     pills.forEach((b) => (+b.dataset.go === step ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')));
-    const on = new Set(STEP_LINES[step]);
-    lines.forEach((li) => li.classList.toggle('on', on.has(+li.dataset.l)));
     figure.setStep(step);
   }
 
@@ -600,4 +594,5 @@ if (section) {
   sync();
 
   onThemeChange((theme) => figure.setTheme(theme));
+  onAccentChange(() => figure.setTheme(currentTheme()));
 }

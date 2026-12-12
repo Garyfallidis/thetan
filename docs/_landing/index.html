@@ -7,7 +7,7 @@
   <meta name="description" content="Thetan is an open-source family of clustering algorithms. Set one distance, θ, and it infers the number of clusters. No gradients, no GPU, linear memory.">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b1b26">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef3f0">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 6 60 56H4Z' fill='%23ff6a2b'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='29' fill='%2304050a' stroke='%23ff7a3d' stroke-width='3'/%3E%3Ctext x='32' y='45' font-family='Georgia,serif' font-style='italic' font-size='38' text-anchor='middle' fill='%23eef0f6'%3E%CE%B8%3C/text%3E%3C/svg%3E">
   <!-- Set the theme before first paint so there is no flash. -->
   <script>try{var t=localStorage.getItem('theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme='dark'}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -31,7 +31,7 @@ FIRST VIEWPORT: full-bleed WebGL terrain inside a ruled sheet frame. Upper left:
   <a class="skip" href="#method">Skip to content</a>
   <header class="bar">
     <a class="mark" href="#top" aria-label="thetan, back to top">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17 2 3h16Z"/></svg>
+      <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29"/><text x="32" y="45" text-anchor="middle">θ</text></svg>
       thetan
     </a>
     <nav aria-label="Sections">
@@ -126,7 +126,7 @@ FIRST VIEWPORT: full-bleed WebGL terrain inside a ruled sheet frame. Upper left:
     </section>
 
     <!-- One real TB run, replayed step by step. js/walkthrough.js draws the figure
-         and follows the scroll; this section does not change with the algorithm pills. -->
+         and follows the scroll; its figure takes the accent of the algorithm pills. -->
     <section id="walkthrough" class="walk">
       <div class="head">
         <h2>Two passes. One idea: <em>let the centroids arrive first.</em></h2>
@@ -136,7 +136,7 @@ FIRST VIEWPORT: full-bleed WebGL terrain inside a ruled sheet frame. Upper left:
       <div class="walk-grid">
         <div class="walk-steps">
           <article class="walk-step" data-step="1">
-            <p class="step-num">Step 01 <span>Alg. 2 · lines 3–5</span></p>
+            <p class="step-num">Step 01</p>
             <h3>Pass 1 · Thetan Sequential</h3>
             <p>Shuffle the data, then visit each point exactly once. A point joins the nearest centroid if it is closer than θ, and that centroid's running mean moves toward it. Otherwise the point opens a new cluster.</p>
             <pre class="rule"><code><span class="kw">for</span> x <span class="kw">in</span> shuffle(X):
@@ -144,74 +144,90 @@ FIRST VIEWPORT: full-bleed WebGL terrain inside a ruled sheet frame. Upper left:
     <span class="kw">if</span> ‖x − μ‖ &lt; θ:  join μ, update its mean
     <span class="kw">else</span>:            open a new cluster at x</code></pre>
             <p class="muted">Fast and online, but order-sensitive: centroids are still moving, so an early point can open a cluster <em>between</em> two true groups.</p>
+            <div class="algo">
+              <p class="algo-title"><span>Algorithm 2</span> lines 3–5</p>
+              <ol class="algo-lines">
+                <li data-l="3">π<sub>1</sub> ∼ Unif(S<sub>n</sub>)<i>draw permutation</i></li>
+                <li data-l="4">X<sub>1</sub> ← X[π<sub>1</sub>]<i>permute data</i></li>
+                <li data-l="5">{M<sub>1</sub>, λ<sub>1</sub>} ← <b>TS</b>(X<sub>1</sub>, θ)<i>first pass</i></li>
+              </ol>
+            </div>
           </article>
 
           <article class="walk-step" data-step="2">
-            <p class="step-num">Step 02 <span>Alg. 2 · lines 6–7</span></p>
+            <p class="step-num">Step 02</p>
             <h3>Cleanup · TS on the centroids</h3>
-            <p>Run the very same TS on the centroids alone. Centroids within θ of each other land in one group. The oldest is kept, and the rest are flagged as <span class="flag">spurious</span> (ζ₁).</p>
+            <p>Run the very same TS on the centroids alone. Centroids within θ of each other land in one group. The oldest is kept, and the rest are flagged as <span class="flag">spurious</span> (ζ<sub>1</sub>).</p>
             <p class="muted">No new machinery: TB reuses TS on the data, on the centroids, and on both together.</p>
+            <div class="algo">
+              <p class="algo-title"><span>Algorithm 2</span> lines 6–7</p>
+              <ol class="algo-lines">
+                <li data-l="6">{M̂<sub>1</sub>, λ̂<sub>1</sub>} ← <b>TS</b>(M<sub>1</sub>, θ)<i>cluster centroids</i></li>
+                <li data-l="7">{ζ<sub>1</sub>, λ<sub>1</sub>} ← candidates(M<sub>1</sub>, λ̂<sub>1</sub>, λ<sub>1</sub>)<i>find errors</i></li>
+              </ol>
+            </div>
           </article>
 
           <article class="walk-step" data-step="3">
-            <p class="step-num">Step 03 <span>Alg. 2 · lines 8–10</span></p>
+            <p class="step-num">Step 03</p>
             <h3>Delete &amp; reassign</h3>
-            <p>Spurious centroids are deleted. Their points move to the nearest surviving centroid, and centroids are recomputed from the labels (M⋆₂).</p>
+            <p>Spurious centroids are deleted. Their points move to the nearest surviving centroid, and centroids are recomputed from the labels (M<sup>*</sup><sub>2</sub>).</p>
             <p class="muted">This removes duplicates, but it cannot undo early assignments. Hence a second pass.</p>
+            <div class="algo">
+              <p class="algo-title"><span>Algorithm 2</span> lines 8–10</p>
+              <ol class="algo-lines">
+                <li data-l="8">M<sub>2</sub> ← M<sub>1</sub> \ ζ<sub>1</sub><i>delete spurious</i></li>
+                <li data-l="9">λ<sub>2</sub> ← reassign(X<sub>1</sub>, M<sub>2</sub>, λ<sub>1</sub>)</li>
+                <li data-l="10">M<sup>*</sup><sub>2</sub> ← centroids(X<sub>1</sub>, λ<sub>2</sub>)</li>
+              </ol>
+            </div>
           </article>
 
           <article class="walk-step" data-step="4">
-            <p class="step-num">Step 04 <span>Alg. 2 · lines 11–13</span></p>
+            <p class="step-num">Step 04</p>
             <h3>Pass 2 · Prepend, then re-shuffle</h3>
-            <p>The key move. The cleaned centroids are placed <em>in front of</em> a fresh permutation of the data, M⋆₂ ∪ X₂. Every berserker claims its territory before the first data point arrives.</p>
+            <p>The key move. The cleaned centroids are placed <em>in front of</em> a fresh permutation of the data, M<sup>*</sup><sub>2</sub> ∪ X<sub>2</sub>. Every berserker claims its territory before the first data point arrives.</p>
             <p class="muted">Each point is now compared with near-final centroids instead of whichever points happened to come first.</p>
+            <div class="algo">
+              <p class="algo-title"><span>Algorithm 2</span> lines 11–13</p>
+              <ol class="algo-lines">
+                <li data-l="11">π<sub>2</sub> ∼ Unif(S<sub>n</sub>)<i>new permutation</i></li>
+                <li data-l="12">X<sub>2</sub> ← X[π<sub>2</sub>]</li>
+                <li data-l="13">{M<sub>3</sub>, λ<sub>3</sub>} ← <b>TS</b>(M<sup>*</sup><sub>2</sub> ∪ X<sub>2</sub>, θ)<i>second pass</i></li>
+              </ol>
+            </div>
           </article>
 
           <article class="walk-step" data-step="5">
-            <p class="step-num">Step 05 <span>Alg. 2 · lines 14–19</span></p>
+            <p class="step-num">Step 05</p>
             <h3>Second cleanup · a fixed point</h3>
-            <p>A last cleanup removes the few spurious centroids that outliers create in pass 2, and the permutation is inverted. TB returns centroids M⋆ and labels λ⋆.</p>
+            <p>A last cleanup removes the few spurious centroids that outliers create in pass 2, and the permutation is inverted. TB returns centroids M<sup>*</sup> and labels λ<sup>*</sup>.</p>
             <p class="muted">Two passes suffice. Running up to 14 iterations gives no further gain in NMI (paper, Fig. 8B).</p>
+            <div class="algo">
+              <p class="algo-title"><span>Algorithm 2</span> lines 14–19</p>
+              <ol class="algo-lines">
+                <li data-l="14">{M̂<sub>3</sub>, λ̂<sub>3</sub>} ← <b>TS</b>(M<sub>3</sub>, θ)</li>
+                <li data-l="15">{ζ<sub>2</sub>, λ<sub>3</sub>} ← candidates(M<sub>3</sub>, λ̂<sub>3</sub>, λ<sub>3</sub>)</li>
+                <li data-l="16">M′<sub>3</sub> ← M<sub>3</sub> \ ζ<sub>2</sub></li>
+                <li data-l="17">λ′<sub>3</sub> ← reassign(X<sub>2</sub>, M′<sub>3</sub>, λ<sub>3</sub>)</li>
+                <li data-l="18">λ<sup>*</sup> ← λ′<sub>3</sub>[π<sub>2</sub><sup>−1</sup>]<i>invert permutation</i></li>
+                <li data-l="19">M<sup>*</sup> ← centroids(X, λ<sup>*</sup>)</li>
+              </ol>
+            </div>
           </article>
         </div>
 
         <aside class="fig" aria-label="One run of Thetan Berserker, step by step">
           <div class="fig-card">
             <ol class="fig-steps">
-              <li><button type="button" data-go="1"><span>1</span>Pass 1</button></li>
-              <li><button type="button" data-go="2"><span>2</span>Find duplicates</button></li>
-              <li><button type="button" data-go="3"><span>3</span>Merge</button></li>
-              <li><button type="button" data-go="4"><span>4</span>Pass 2</button></li>
-              <li><button type="button" data-go="5"><span>5</span>Final</button></li>
+              <li><button type="button" data-go="1"><span>01</span>Pass 1</button></li>
+              <li><button type="button" data-go="2"><span>02</span>Find duplicates</button></li>
+              <li><button type="button" data-go="3"><span>03</span>Merge</button></li>
+              <li><button type="button" data-go="4"><span>04</span>Pass 2</button></li>
+              <li><button type="button" data-go="5"><span>05</span>Final</button></li>
             </ol>
-            <div class="fig-stage"><canvas></canvas></div>
+            <div class="fig-stage"><canvas></canvas><p class="fig-stats" data-fig="stats"></p></div>
             <p class="fig-caption" data-fig="caption" aria-live="polite"></p>
-            <p class="fig-stats" data-fig="stats"></p>
-            <div class="fig-algo">
-              <p class="algo-title"><span>Algorithm 2</span> lines in this step</p>
-              <ol class="algo-lines">
-                <li data-l="1"><b>Input:</b> data X ∈ ℝ<sup>n×d</sup>, parameter θ &gt; 0</li>
-                <li data-l="2"><b>Output:</b> clustering C⋆ = {M⋆, λ⋆}</li>
-                <li data-l="3">π₁ ∼ Unif(S<sub>n</sub>)<i>draw permutation</i></li>
-                <li data-l="4">X₁ ← X[π₁]<i>permute data</i></li>
-                <li data-l="5">{M₁, λ₁} ← <b>TS</b>(X₁, θ)<i>first pass</i></li>
-                <li data-l="6">{M̂₁, λ̂₁} ← <b>TS</b>(M₁, θ)<i>cluster centroids</i></li>
-                <li data-l="7">{ζ₁, λ₁} ← candidates(M₁, λ̂₁, λ₁)<i>find errors</i></li>
-                <li data-l="8">M₂ ← M₁ \ ζ₁<i>delete spurious</i></li>
-                <li data-l="9">λ₂ ← reassign(X₁, M₂, λ₁)</li>
-                <li data-l="10">M⋆₂ ← centroids(X₁, λ₂)</li>
-                <li data-l="11">π₂ ∼ Unif(S<sub>n</sub>)<i>new permutation</i></li>
-                <li data-l="12">X₂ ← X[π₂]</li>
-                <li data-l="13">{M₃, λ₃} ← <b>TS</b>(M⋆₂ ∪ X₂, θ)<i>second pass</i></li>
-                <li data-l="14">{M̂₃, λ̂₃} ← <b>TS</b>(M₃, θ)</li>
-                <li data-l="15">{ζ₂, λ₃} ← candidates(M₃, λ̂₃, λ₃)</li>
-                <li data-l="16">M′₃ ← M₃ \ ζ₂</li>
-                <li data-l="17">λ′₃ ← reassign(X₂, M′₃, λ₃)</li>
-                <li data-l="18">λ⋆ ← λ′₃[π₂⁻¹]<i>invert permutation</i></li>
-                <li data-l="19">M⋆ ← centroids(X, λ⋆)</li>
-              </ol>
-              <button class="fig-more" type="button" aria-expanded="false" data-algo-toggle>Show all 19 lines</button>
-            </div>
           </div>
         </aside>
       </div>
@@ -228,9 +244,9 @@ FIRST VIEWPORT: full-bleed WebGL terrain inside a ruled sheet frame. Upper left:
         <figure class="play-map">
           <div class="play-map-canvas"><canvas role="img" aria-label="Clusters found at the chosen θ"></canvas></div>
           <figcaption class="play-legend">
-            <span><i class="lg-dot"></i>centroid</span>
-            <span><i class="lg-ring"></i>θ around it, to scale</span>
-            <span><i class="lg-hollow"></i>outlier cluster, fewer than 8 points</span>
+            <span><svg viewBox="0 0 16 16" aria-hidden="true"><path class="lg-pin" d="M2 4.5h12L8 14Z"/></svg>centroid</span>
+            <span><svg viewBox="0 0 16 16" aria-hidden="true"><circle class="lg-terr" cx="8" cy="8" r="6.5"/></svg>its territory, θ to scale</span>
+            <span><svg viewBox="0 0 16 16" aria-hidden="true"><path class="lg-out" d="M3 5h10L8 13Z"/></svg>outlier cluster, fewer than 8 points</span>
           </figcaption>
         </figure>
 
@@ -403,7 +419,7 @@ print(f"{len(centroids)} clusters")  # K is inferred</code></pre>
 
   <footer class="foot">
     <a class="mark" href="#top">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17 2 3h16Z"/></svg>
+      <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29"/><text x="32" y="45" text-anchor="middle">θ</text></svg>
       thetan
     </a>
     <p>Open source under the BSD license. Built with the algorithm it describes.</p>

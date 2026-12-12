@@ -1,8 +1,8 @@
 // The θ playground: twelve Gaussians on a flat map. Move θ and Thetan reruns at
-// once; every cluster wears a hue and shows its centroid and θ circle, to scale.
+// once; every cluster shows its ▼ centroid and its θ territory, to scale.
 
 import * as T from './tbtrace.js';
-import { CLUSTER, INKS, assignColors, currentTheme, onThemeChange, rgbOf } from './hues.js';
+import { INKS, accent, currentTheme, onAccentChange, onThemeChange, pin, territory } from './draw.js';
 
 const DATA_SEED = 11; // θ = 3.8 sits on the plateau where TB finds all twelve and TS does not
 const TINY = 8;       // clusters with fewer points are outliers: a hollow ring, no θ circle
@@ -41,9 +41,7 @@ function cluster(data, theta, seed) {
   const view = (labels, C, K) => {
     const size = new Int32Array(K);
     for (const l of labels) size[l]++;
-    // big clusters choose hues first; neighbours never share one
-    const order = Array.from({ length: K }, (_, k) => k).sort((a, b) => size[b] - size[a]);
-    return { labels, C, K, size, hue: assignColors(C, K, 2, order) };
+    return { labels, C, K, size };
   };
   return { theta, ms, tb: view(res.labels, res.centroids, res.K), ts: view(tsLabels, tr.M1, tr.K1) };
 }
@@ -173,9 +171,7 @@ function mountPlayground(root) {
 
   function draw() {
     if (!W) return;
-    const theme = currentTheme(), dark = theme === 'dark';
-    const hues = CLUSTER[theme].map(rgbOf);
-    const { ink, dust: muted, grid } = INKS[theme];
+    const { ink, dust: muted, grid, halo } = INKS[currentTheme()], acc = accent();
     const v = result[method], theta = result.theta;
     ctx.clearRect(0, 0, W, H);
 
@@ -187,53 +183,24 @@ function mountPlayground(root) {
     }
 
     // θ around every real cluster, to scale
-    ctx.setLineDash([4, 5]);
-    ctx.lineWidth = 1;
     for (let k = 0; k < v.K; k++) {
-      if (v.size[k] < TINY) continue;
-      const c = hues[v.hue[k]];
-      ctx.beginPath();
-      ctx.arc(px(v.C[k * 2]), py(v.C[k * 2 + 1]), theta * sc, 0, TAU);
-      ctx.fillStyle = `rgba(${c}, ${dark ? 0.07 : 0.07})`;
-      ctx.fill();
-      ctx.strokeStyle = `rgba(${c}, 0.55)`;
-      ctx.stroke();
+      if (v.size[k] >= TINY) territory(ctx, px(v.C[k * 2]), py(v.C[k * 2 + 1]), theta * sc, acc, ink);
     }
-    ctx.setLineDash([]);
 
-    // points, in their cluster's hue
+    // points in ink; an outlier cluster's points in grey
     const r = Math.max(1.4, Math.min(2.2, sc * 0.16));
     for (let i = 0; i < data.n; i++) {
       const l = v.labels[i];
-      ctx.fillStyle = v.size[l] < TINY ? `rgba(${muted}, 0.9)` : `rgba(${hues[v.hue[l]]}, 0.85)`;
+      ctx.fillStyle = v.size[l] < TINY ? `rgba(${muted}, 0.9)` : `rgba(${ink}, 0.75)`;
       ctx.beginPath();
       ctx.arc(px(data.X[i * 2]), py(data.X[i * 2 + 1]), r, 0, TAU);
       ctx.fill();
     }
 
-    // centroids; an outlier cluster gets a hollow ring
+    // centroids as the hero's ▼; an outlier cluster's is hollow and grey
     for (let k = 0; k < v.K; k++) {
-      const x = px(v.C[k * 2]), y = py(v.C[k * 2 + 1]);
-      if (v.size[k] < TINY) {
-        ctx.beginPath();
-        ctx.arc(x, y, 4, 0, TAU);
-        ctx.strokeStyle = `rgba(${muted}, 1)`;
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        continue;
-      }
-      const c = hues[v.hue[k]];
-      ctx.save();
-      if (dark) { ctx.shadowColor = `rgba(${c}, 0.9)`; ctx.shadowBlur = 12; }
-      ctx.beginPath();
-      ctx.arc(x, y, 5.5, 0, TAU);
-      ctx.fillStyle = `rgb(${c})`;
-      ctx.fill();
-      ctx.restore();
-      ctx.beginPath();
-      ctx.arc(x, y, 2.2, 0, TAU);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-      ctx.fill();
+      const out = v.size[k] < TINY;
+      pin(ctx, px(v.C[k * 2]), py(v.C[k * 2 + 1]), out ? 4.5 : 6, out ? muted : acc, halo, { hollow: out });
     }
 
     // scale bar: how long θ is on this map
@@ -329,6 +296,7 @@ function mountPlayground(root) {
     if (e.isIntersecting && !swept) { swept = true; runSweep(); }
   }, { rootMargin: '400px' }).observe(root);
   onThemeChange(draw);
+  onAccentChange(draw);
   syncSliderFill();
   readout();
   resize();

@@ -3,8 +3,12 @@
 // to scale. createTerrain() returns { setData, setRun, setPalette }, or null when three.js
 // or WebGL is unavailable (the page still reads fine without the figure).
 
-// ponytail: three.js from the CDN, pinned. Vendor this file if the site must work offline.
-const THREE_URL = "https://cdn.jsdelivr.net/npm/three@0.187.0/+esm";
+// ponytail: three.js from a CDN, pinned, with a second CDN for networks that block
+// jsdelivr. Vendor the files if the site must work offline.
+const THREE_URLS = [
+  "https://cdn.jsdelivr.net/npm/three@0.187.0/+esm",
+  "https://unpkg.com/three@0.187.0/build/three.module.js",
+];
 
 // Data space [-16, 16]² maps to world x/z.
 const N = 196, SIZE = 32, HALF = SIZE / 2, LIFT = 3.4;
@@ -111,7 +115,9 @@ void main() {
 export async function createTerrain(el, onHover) {
   let THREE, renderer;
   try {
-    THREE = await import(THREE_URL);
+    for (const url of THREE_URLS) {
+      try { THREE = await import(url); break; } catch { /* try the next CDN */ }
+    }
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   } catch {
     return null;
