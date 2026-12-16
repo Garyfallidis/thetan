@@ -2,7 +2,7 @@
 // once; every cluster shows its ▼ centroid and its θ territory, to scale.
 
 import * as T from './tbtrace.js';
-import { INKS, accent, currentTheme, onAccentChange, onThemeChange, pin, territory } from './draw.js';
+import { INKS, assignColors, clusterColors, currentTheme, onThemeChange, pin, territory } from './draw.js';
 
 const DATA_SEED = 11; // θ = 3.8 sits on the plateau where TB finds all twelve and TS does not
 const TINY = 8;       // clusters with fewer points are outliers: a hollow ring, no θ circle
@@ -41,7 +41,10 @@ function cluster(data, theta, seed) {
   const view = (labels, C, K) => {
     const size = new Int32Array(K);
     for (const l of labels) size[l]++;
-    return { labels, C, K, size };
+    // a colour per cluster, biggest first, so neighbours never match
+    const P = Array.from({ length: K }, (_, k) => [C[k * 2], C[k * 2 + 1]]);
+    const hue = assignColors(P, P.map((_, k) => k).sort((a, b) => size[b] - size[a]));
+    return { labels, C, K, size, hue };
   };
   return { theta, ms, tb: view(res.labels, res.centroids, res.K), ts: view(tsLabels, tr.M1, tr.K1) };
 }
@@ -171,7 +174,7 @@ function mountPlayground(root) {
 
   function draw() {
     if (!W) return;
-    const { ink, dust: muted, grid, halo } = INKS[currentTheme()], acc = accent();
+    const { ink, dust: muted, grid, halo } = INKS[currentTheme()], HUES = clusterColors();
     const v = result[method], theta = result.theta;
     ctx.clearRect(0, 0, W, H);
 
@@ -184,14 +187,14 @@ function mountPlayground(root) {
 
     // θ around every real cluster, to scale
     for (let k = 0; k < v.K; k++) {
-      if (v.size[k] >= TINY) territory(ctx, px(v.C[k * 2]), py(v.C[k * 2 + 1]), theta * sc, acc, ink);
+      if (v.size[k] >= TINY) territory(ctx, px(v.C[k * 2]), py(v.C[k * 2 + 1]), theta * sc, HUES[v.hue[k]], ink);
     }
 
-    // points in ink; an outlier cluster's points in grey
+    // points in their cluster's colour; an outlier cluster's points in grey
     const r = Math.max(1.4, Math.min(2.2, sc * 0.16));
     for (let i = 0; i < data.n; i++) {
       const l = v.labels[i];
-      ctx.fillStyle = v.size[l] < TINY ? `rgba(${muted}, 0.9)` : `rgba(${ink}, 0.75)`;
+      ctx.fillStyle = v.size[l] < TINY ? `rgba(${muted}, 0.9)` : `rgba(${HUES[v.hue[l]]}, 0.85)`;
       ctx.beginPath();
       ctx.arc(px(data.X[i * 2]), py(data.X[i * 2 + 1]), r, 0, TAU);
       ctx.fill();
@@ -200,7 +203,7 @@ function mountPlayground(root) {
     // centroids as the hero's ▼; an outlier cluster's is hollow and grey
     for (let k = 0; k < v.K; k++) {
       const out = v.size[k] < TINY;
-      pin(ctx, px(v.C[k * 2]), py(v.C[k * 2 + 1]), out ? 4.5 : 6, out ? muted : acc, halo, { hollow: out });
+      pin(ctx, px(v.C[k * 2]), py(v.C[k * 2 + 1]), out ? 4.5 : 6, out ? muted : HUES[v.hue[k]], halo, { hollow: out });
     }
 
     // scale bar: how long θ is on this map
@@ -296,7 +299,6 @@ function mountPlayground(root) {
     if (e.isIntersecting && !swept) { swept = true; runSweep(); }
   }, { rootMargin: '400px' }).observe(root);
   onThemeChange(draw);
-  onAccentChange(draw);
   syncSliderFill();
   readout();
   resize();

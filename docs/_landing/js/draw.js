@@ -1,7 +1,7 @@
-// How the walkthrough and the θ playground draw, in the hero's language: points in
-// neutral ink, each centroid's θ territory a soft disc in the page accent with a solid
-// edge, centroids as ▼ marks, and duplicates hatched grey like the hero's
-// "double-counted" areas. One colour throughout, and it follows the algorithm pills.
+// How the walkthrough and the θ playground draw, in the hero's language: each cluster
+// wears one of five colours (--k0..--k4) on its points, territory and ▼ mark; TB's
+// orange accent marks what the algorithm is doing; duplicates are hatched grey like
+// the hero's "double-counted" areas.
 
 // canvas inks; halo is the inset the drawings sit in (--code), as "r, g, b"
 export const INKS = {
@@ -12,20 +12,37 @@ export const INKS = {
 const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ');
 export const currentTheme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
 
-// the page accent (--acc), as "r, g, b"; it changes with the algorithm pills
+// the page accent (--acc) and the cluster colours (--k0..--k4), as "r, g, b"; both follow the theme
 const site = document.querySelector('.site') || document.documentElement;
-export function accent() {
-  const v = getComputedStyle(site).getPropertyValue('--acc').trim();
-  return /^#[0-9a-f]{6}$/i.test(v) ? rgbOf(v) : '255, 106, 43';
+const cssRgb = (name, fallback) => {
+  const v = getComputedStyle(site).getPropertyValue(name).trim();
+  return /^#[0-9a-f]{6}$/i.test(v) ? rgbOf(v) : fallback;
+};
+export const accent = () => cssRgb('--acc', '255, 106, 43');
+export const clusterColors = () => [0, 1, 2, 3, 4].map((i) => cssRgb(`--k${i}`, '128, 128, 128'));
+
+// Greedy colouring: each centroid, in the order given, takes the colour whose nearest
+// same-coloured centroid is farthest away, so neighbouring clusters never match.
+// P is a list of [x, y]; returns a colour index (0..4) per centroid.
+export function assignColors(P, order = P.map((_, i) => i)) {
+  const out = new Array(P.length).fill(0), placed = [];
+  for (const i of order) {
+    let best = 0, bestD = -1;
+    for (let c = 0; c < 5; c++) {
+      let d = Infinity;
+      for (const [j, cj] of placed) if (cj === c) d = Math.min(d, Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]));
+      if (d > bestD) { bestD = d; best = c; }
+    }
+    out[i] = best;
+    placed.push([i, best]);
+  }
+  return out;
 }
 
-// the theme button and the pills live in site.js; follow the attributes they set
+// the theme button lives in site.js; follow the attribute it sets
 export function onThemeChange(fn) {
   new MutationObserver(() => fn(currentTheme()))
     .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-}
-export function onAccentChange(fn) {
-  new MutationObserver(() => fn()).observe(site, { attributes: true, attributeFilter: ['data-alg'] });
 }
 
 const TAU = Math.PI * 2;

@@ -139,7 +139,7 @@ export async function createTerrain(el, onHover) {
     uGround: { value: new THREE.Color() }, uContour: { value: new THREE.Color() },
     uAcc: { value: new THREE.Color() }, uSpur: { value: new THREE.Color() }, uInk: { value: new THREE.Color() },
     uBands: { value: 22 }, uTint: { value: 0.9 }, uHalf: { value: HALF }, uLift: { value: LIFT },
-    uTheta: { value: 3 }, uOn: { value: 0 }, uGrid: { value: 0.14 }, uAlt: { value: 0.15 }, uHover: { value: -1 },
+    uTheta: { value: 3 }, uOn: { value: 0 }, uGrid: { value: 0.14 }, uAlt: { value: 0.18 }, uHover: { value: -1 },
     uC: { value: Array.from({ length: MAXC }, () => new THREE.Vector4()) }, uN: { value: 0 },
   };
   const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms, transparent: true });
@@ -159,25 +159,17 @@ export async function createTerrain(el, onHover) {
   const accMat = new THREE.MeshBasicMaterial();
   const spurMat = new THREE.MeshBasicMaterial({ wireframe: true });
   const poleMat = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.55 });
-  const ghostMat = new THREE.PointsMaterial({ size: 0.24, transparent: true, opacity: 0.85, depthWrite: false });
-  const linkMat = new THREE.LineBasicMaterial({ transparent: true });
   const pyramid = new THREE.ConeGeometry(0.24, 0.46, 3);
-  // compile every mark's shader up front: the first TS spur, TSR ghost or TBSCAN link
-  // would otherwise compile mid-bloom and stall a frame for ~100ms
-  const warm = [
-    new THREE.Mesh(pyramid, accMat), new THREE.Mesh(pyramid, spurMat), new THREE.Line(new THREE.BufferGeometry(), poleMat),
-    new THREE.Points(new THREE.BufferGeometry(), ghostMat), new THREE.LineSegments(new THREE.BufferGeometry(), linkMat),
-  ];
+  // compile every mark's shader up front: the first spurious mark would otherwise
+  // compile mid-bloom and stall a frame for ~100ms
+  const warm = [new THREE.Mesh(pyramid, accMat), new THREE.Mesh(pyramid, spurMat), new THREE.Line(new THREE.BufferGeometry(), poleMat)];
   marks.add(...warm);
   renderer.compile(scene, camera);
   marks.remove(...warm);
 
-  // field morphing
   let field = new Float32Array((N + 1) * (N + 1));
-  let from = field, to = field, morphStart = -2; // -2: the first setData applies instantly
   let points = [];
-  let pending = null, shown = true;
-  let growStart = -1, fit = 1, fitTo = 1;
+  let growStart = -1;
   // each benchmark drops in with its own territory, on the same clock as the shader's bloom
   const risers = [];
   // bloom order: a ripple from the middle of the sheet outward, spurious centroids last
@@ -194,8 +186,6 @@ export async function createTerrain(el, onHover) {
       m.scale.setScalar(s * Math.max(e, 1e-3));
       m.visible = pole.visible = e > 1e-3;
     }
-    const late = Math.min(1, Math.max(0, (g - 0.45) / 0.55)); // shuffle marks and links settle in after
-    ghostMat.opacity = 0.85 * late; linkMat.opacity = late;
   };
   let groups = [];
   const pyramids = [];
@@ -225,10 +215,9 @@ export async function createTerrain(el, onHover) {
     groups = r.groups;
     uniforms.uHover.value = -1;
     uniforms.uTheta.value = th;
-    uniforms.uAlt.value = r.links.length ? 0.5 : 0.18;
     const scale = r.centroids.length > 30 ? 0.6 : 1;
     const benchmark = (c, dashed, i) => {
-      const top = sample(to, c[0], c[1]) + 0.75;
+      const top = sample(field, c[0], c[1]) + 0.75;
       const m = new THREE.Mesh(pyramid, dashed ? spurMat : accMat);
       m.position.set(c[0], top, c[1]);
       m.scale.setScalar(scale);
@@ -245,22 +234,7 @@ export async function createTerrain(el, onHover) {
     };
     r.centroids.forEach((c, i) => pyramids.push(benchmark(c, false, i)));
     r.spurious.forEach((c) => benchmark(c, true, -1));
-    if (r.ghosts.length) {
-      const g = new Float32Array(r.ghosts.length * 3);
-      r.ghosts.forEach(([x, y], k) => g.set([x, sample(to, x, y) + 0.12, y], k * 3));
-      const gg = new THREE.BufferGeometry();
-      gg.setAttribute("position", new THREE.BufferAttribute(g, 3));
-      marks.add(new THREE.Points(gg, ghostMat));
-    }
-    if (r.links.length) {
-      const seg = [];
-      for (const [a, b] of r.links) {
-        const A = r.centroids[a], B = r.centroids[b];
-        seg.push(new THREE.Vector3(A[0], sample(to, A[0], A[1]) + 0.25, A[1]), new THREE.Vector3(B[0], sample(to, B[0], B[1]) + 0.25, B[1]));
-      }
-      marks.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(seg), linkMat));
-    }
-    // dragging θ updates in place; a new algorithm, sheet or order blooms in
+    // dragging θ updates in place; a new order blooms in
     uniforms.uOn.value = 1;
     if (!bloom || reduced) { growStart = -1; place(1); }
     else { growStart = performance.now(); place(0); }
@@ -313,21 +287,9 @@ export async function createTerrain(el, onHover) {
   let visible = true;
   new IntersectionObserver(([e]) => (visible = e.isIntersecting)).observe(el);
 
-  const ease = (t) => 1 - Math.pow(1 - Math.min(1, t), 3);
   const tick = (now) => {
     requestAnimationFrame(tick);
     if (!visible || document.hidden) return;
-    if (morphStart >= 0) {
-      const raw = (now - morphStart) / 1000, t = ease(raw), f = new Float32Array(to.length);
-      for (let k = 0; k < f.length; k++) f[k] = from[k] + (to[k] - from[k]) * t;
-      applyField(f);
-      // hand off to the bloom while the surface is still settling its last few percent, no dead pause
-      if (raw >= 0.55 && !shown) {
-        shown = true; marks.visible = true;
-        if (pending) { buildMarks(pending.r, pending.theta, pending.bloom); pending = null; }
-      }
-      if (raw >= 1) morphStart = -1;
-    }
     if (growStart >= 0) {
       const g = Math.min(1, (now - growStart) / 2200);
       place(g);
@@ -335,8 +297,6 @@ export async function createTerrain(el, onHover) {
     }
     if (!dragging) { vel *= 0.94; yaw += vel + (reduced ? 0 : 0.0007); }
     tilt += (targetTilt - tilt) * 0.05;
-    fit += (fitTo - fit) * (reduced ? 1 : 0.06);
-    world.scale.setScalar(fit);
     world.rotation.set(tilt, yaw, 0);
     renderer.render(scene, camera);
   };
@@ -345,20 +305,13 @@ export async function createTerrain(el, onHover) {
   return {
     setData(X) {
       points = X;
-      // fit wide datasets (the spirals) inside the same footprint as the blobs
+      // keep the sheet inside its footprint
       let ext = 0;
       for (const [x, y] of X) ext = Math.max(ext, Math.hypot(x, y));
-      fitTo = Math.min(1, 8.8 / ext);
-      const next = densityField(X);
-      if (reduced || morphStart === -2) { applyField(next); from = to = next; morphStart = -1; return; }
-      from = field; to = next; morphStart = performance.now(); shown = false;
-      marks.visible = false;
-      uniforms.uOn.value = 0;
+      world.scale.setScalar(Math.min(1, 8.8 / ext));
+      applyField(densityField(X));
     },
-    setRun(r, th, bloom) {
-      if (!shown) pending = { r, theta: th, bloom: true };
-      else buildMarks(r, th, bloom);
-    },
+    setRun(r, th, bloom) { buildMarks(r, th, bloom); },
     setPalette(p) {
       uniforms.uGround.value.set(p.ground);
       uniforms.uContour.value.set(p.contour);
@@ -371,8 +324,6 @@ export async function createTerrain(el, onHover) {
       accMat.color.set(p.acc);
       spurMat.color.set(p.spur);
       poleMat.color.set(p.ink);
-      ghostMat.color.set(p.acc);
-      linkMat.color.set(p.acc);
     },
   };
 }

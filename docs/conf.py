@@ -91,13 +91,13 @@ html_theme = "pydata_sphinx_theme"
 html_title = "Thetan"
 html_static_path = ["_static"]
 html_css_files = ["thetan.css"]
-html_favicon = "_static/favicon.svg"
+html_favicon = "_static/logo.png"
 html_show_sourcelink = False
 html_theme_options = {
     "logo": {
         "text": "thetan",
-        "image_light": "_static/logo.svg",
-        "image_dark": "_static/logo-dark.svg",
+        "image_light": "_static/logo.png",
+        "image_dark": "_static/logo.png",
     },
     "github_url": "https://github.com/thetan-ai/thetan",
     "navbar_align": "left",

@@ -7,7 +7,7 @@
   <meta name="description" content="Thetan is an open-source family of clustering algorithms. Set one distance, θ, and it infers the number of clusters. No gradients, no GPU, linear memory.">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b1b26">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef3f0">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='29' fill='%2304050a' stroke='%23ff7a3d' stroke-width='3'/%3E%3Ctext x='32' y='45' font-family='Georgia,serif' font-style='italic' font-size='38' text-anchor='middle' fill='%23eef0f6'%3E%CE%B8%3C/text%3E%3C/svg%3E">
+  <link rel="icon" type="image/png" href="favicon.png">
   <!-- Set the theme before first paint so there is no flash. -->
   <script>try{var t=localStorage.getItem('theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme='dark'}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,17 +21,17 @@
 <body>
 <!--
 THESIS: Clusters are summits. Thetan's data is drawn as a 3D survey sheet whose contour lines come from the live run, and θ is drawn to scale around every benchmark. Refuses the dark-neon particle hero and the cream editorial paper.
-OWN-WORLD: Night sheet #0b1b26 / day sheet #eef3f0, contour ink (aqua by night, sienna by day), hypsometric tint in each algorithm's band colour (TS orange, TB teal, TSR ochre, TBK violet, TBSCAN rose), benchmark triangles, a ruled sheet frame carrying run metadata (n, d, sheet) with a true grid scale in the legend, Newsreader (optical sizes) for headlines and text, italic for the accent line, STIX Two for math, IBM Plex Mono for figures and code.
-STORY: Pick a member of the family, see it cluster live, drag θ, believe the paper's numbers, install it, cite it.
-FIRST VIEWPORT: full-bleed WebGL terrain inside a ruled sheet frame. Upper left: algorithm layer pills, then the headline and lede. Under them: the θ slider with a live cluster count, then Install and Paper. Lower right: the map legend.
+OWN-WORLD: Night sheet #0b1b26 / day sheet #eef3f0, contour ink (aqua by night, sienna by day), hypsometric tint in TB orange, cluster colours (teal, blue, ochre, violet, rose) in the 2D figures, benchmark triangles, a ruled sheet frame carrying run metadata (n, d, sheet) with a true grid scale in the legend, Newsreader (optical sizes) for headlines and text, italic for the accent line, STIX Two for math, IBM Plex Mono for figures and code.
+STORY: See TB cluster live, drag θ, believe the paper's numbers, install it, cite it.
+FIRST VIEWPORT: full-bleed WebGL terrain inside a ruled sheet frame. Upper left: a TB badge, then the headline and lede. Under them: the θ slider with a live cluster count, then Install and Paper. Lower right: the map legend.
 -->
-<!-- Plain HTML, CSS and ES modules, no build step. js/site.js drives everything
-     that changes with the chosen algorithm; the text below is the TS default. -->
-<div class="site" data-alg="TS">
+<!-- Plain HTML, CSS and ES modules, no build step. js/site.js drives the hero's live
+     TB run and the console. -->
+<div class="site">
   <a class="skip" href="#method">Skip to content</a>
   <header class="bar">
     <a class="mark" href="#top" aria-label="thetan, back to top">
-      <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29"/><text x="32" y="45" text-anchor="middle">θ</text></svg>
+      <img src="logo.png" alt="" width="25" height="34">
       thetan
     </a>
     <nav aria-label="Sections">
@@ -53,7 +53,7 @@ FIRST VIEWPORT: full-bleed WebGL terrain inside a ruled sheet frame. Upper left:
     </div>
   </header>
 
-  <section class="hero" id="top" aria-label="Thetan Sequential">
+  <section class="hero" id="top" aria-label="Thetan Berserker">
     <div class="terrain" aria-hidden="true"></div>
     <div class="frame" aria-hidden="true">
       <span class="tl"></span>
@@ -62,16 +62,10 @@ FIRST VIEWPORT: full-bleed WebGL terrain inside a ruled sheet frame. Upper left:
     </div>
 
     <div class="hero-copy">
-      <div class="layers" role="tablist" aria-label="Choose a Thetan algorithm">
-        <button id="tab-TS" role="tab" data-alg="TS" aria-selected="true" tabindex="0" aria-label="Thetan Sequential"><i aria-hidden="true"></i><b>TS</b><span>Sequential</span></button>
-        <button id="tab-TB" role="tab" data-alg="TB" aria-selected="false" tabindex="-1" aria-label="Thetan Berserker"><em class="pyr" aria-hidden="true"><s></s><s></s><s></s></em><b>TB</b><span>Berserker</span></button>
-        <button id="tab-TSR" role="tab" data-alg="TSR" aria-selected="false" tabindex="-1" aria-label="TS Randomized"><i aria-hidden="true"></i><b>TSR</b></button>
-        <button id="tab-TBK" role="tab" data-alg="TBK" aria-selected="false" tabindex="-1" aria-label="TB → KMeans"><i aria-hidden="true"></i><b>TBK</b></button>
-        <button id="tab-TBSCAN" role="tab" data-alg="TBSCAN" aria-selected="false" tabindex="-1" aria-label="TB → DBSCAN"><i aria-hidden="true"></i><b>TBSCAN</b></button>
-      </div>
+      <p class="badge"><em class="pyr" aria-hidden="true"><s></s><s></s><s></s></em><b>TB</b> Thetan Berserker</p>
 
-      <h1><span>One distance in.</span> <span>Every cluster out.</span></h1>
-      <p class="lede"><strong>Thetan Sequential</strong> visits each point once. It joins the nearest centroid closer than θ, or opens a new cluster. Online, streaming-friendly, and the primitive the rest of the family is built on.</p>
+      <h1><span>Self-correcting</span> <span>in two passes.</span></h1>
+      <p class="lede"><strong>Thetan Berserker</strong> cleans up its first pass, then puts the surviving centroids in front of a fresh shuffle, so they claim their territory before any point arrives. Order-robust, with K inferred.</p>
 
       <div class="knob">
         <label for="theta"><span class="theta">θ</span> = <output for="theta">3.6</output></label>
@@ -108,25 +102,27 @@ FIRST VIEWPORT: full-bleed WebGL terrain inside a ruled sheet frame. Upper left:
   <main>
     <section id="method" class="method">
       <div class="head">
-        <h2>How Thetan Sequential works</h2>
-        <p>The full Thetan line is built on one primitive, Thetan Sequential. Switch algorithm at the top of the page and this section follows.</p>
+        <h2>How Thetan Berserker works</h2>
+        <p>Thetan Berserker is built on one primitive, Thetan Sequential: a single pass that joins each point to the nearest centroid within θ. TB runs it twice, with a cleanup after each pass.</p>
       </div>
       <ol class="steps">
-        <li><h3>Shuffle the data</h3><p>Draw one random permutation of the points.</p></li>
-        <li><h3>Read each point once</h3><p>A point joins the nearest centroid if it is closer than θ, and that centroid's running mean moves toward it. Otherwise the point opens a new cluster.</p></li>
+        <li><h3>Pass 1: Thetan Sequential</h3><p>One fast, order-sensitive pass over a random permutation of the data.</p></li>
+        <li><h3>Clean up with TS on the centroids</h3><p>Centroids within θ of each other land in one group. The oldest is kept. The rest are spurious and deleted, and their points move to the nearest survivor.</p></li>
+        <li><h3>Pass 2: prepend, then re-shuffle</h3><p>The cleaned centroids are placed in front of a fresh permutation. Each point is now compared with near-final centroids instead of whichever points happened to come first.</p></li>
+        <li><h3>A last cleanup, and stop</h3><p>It removes the few spurious centroids that outliers create. Two passes suffice: running up to 14 iterations adds nothing to NMI (paper, Fig. 8B).</p></li>
       </ol>
-      <p class="method-note">Fast and online, but order-sensitive: centroids are still moving while the pass runs, so an early point can open a cluster between two true groups. The hatched territories and hollow markers in the figure are those mistakes. Thetan Berserker exists to remove them.</p>
       <figure class="pseudo">
-        <figcaption>TS, in pseudocode</figcaption>
-        <pre><code>for x in shuffle(X):
-    μ ← nearest centroid
-    if ‖x − μ‖ &lt; θ: join μ, update its mean
-    else:           open a new cluster at x</code></pre>
+        <figcaption>TB, in pseudocode</figcaption>
+        <pre><code>M₁ ← TS(shuffle(X), θ)
+M₂ ← M₁ \ spurious(TS(M₁, θ))
+M₃ ← TS(M₂ ∪ shuffle(X), θ)     # centroids first
+M⋆ ← M₃ \ spurious(TS(M₃, θ))
+λ⋆ ← reassign(X, M⋆)</code></pre>
       </figure>
     </section>
 
     <!-- One real TB run, replayed step by step. js/walkthrough.js draws the figure
-         and follows the scroll; its figure takes the accent of the algorithm pills. -->
+         and follows the scroll; clusters wear the --k0..--k4 colours. -->
     <section id="walkthrough" class="walk">
       <div class="head">
         <h2>Two passes. One idea: <em>let the centroids arrive first.</em></h2>
@@ -244,7 +240,7 @@ FIRST VIEWPORT: full-bleed WebGL terrain inside a ruled sheet frame. Upper left:
         <figure class="play-map">
           <div class="play-map-canvas"><canvas role="img" aria-label="Clusters found at the chosen θ"></canvas></div>
           <figcaption class="play-legend">
-            <span><svg viewBox="0 0 16 16" aria-hidden="true"><path class="lg-pin" d="M2 4.5h12L8 14Z"/></svg>centroid</span>
+            <span><svg viewBox="0 0 16 16" aria-hidden="true"><path class="lg-pin" d="M2 4.5h12L8 14Z"/></svg>centroid, one colour per cluster</span>
             <span><svg viewBox="0 0 16 16" aria-hidden="true"><circle class="lg-terr" cx="8" cy="8" r="6.5"/></svg>its territory, θ to scale</span>
             <span><svg viewBox="0 0 16 16" aria-hidden="true"><path class="lg-out" d="M3 5h10L8 13Z"/></svg>outlier cluster, fewer than 8 points</span>
           </figcaption>
@@ -377,7 +373,7 @@ pip install --no-build-isolation .</code></pre>
           </figure>
           <p class="metrics">Eight distance metrics ship with the kernels, including <b>euclidean</b>, <b>cosine</b>, <b>L1</b> and <b>arccos</b>.</p>
         </div>
-        <div class="console" data-theme="dark" data-alg="TB">
+        <div class="console" data-theme="dark">
           <div class="console-bar">
             <span class="file">cluster.py</span>
             <button type="button" data-copy aria-live="polite">Copy</button>
@@ -397,7 +393,6 @@ print(f"{len(centroids)} clusters")  # K is inferred</code></pre>
           </div>
         </div>
       </div>
-      <p class="note" hidden></p>
     </section>
 
     <section id="cite" class="cite">
@@ -419,7 +414,7 @@ print(f"{len(centroids)} clusters")  # K is inferred</code></pre>
 
   <footer class="foot">
     <a class="mark" href="#top">
-      <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29"/><text x="32" y="45" text-anchor="middle">θ</text></svg>
+      <img src="logo.png" alt="" width="25" height="34">
       thetan
     </a>
     <p>Open source under the BSD license. Built with the algorithm it describes.</p>
