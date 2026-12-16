@@ -4,7 +4,6 @@
 [data-theme="dark"] {
   color-scheme: dark;
   --bg: #0b1b26;
-  --bg-raise: #10283a;
   --code: #07141e;
   --ink: #e8f0ee;
   --ink-2: #a3b8b9;
@@ -33,9 +32,8 @@
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #eef3f0;
-  --bg-raise: #e1eae5;
-  --code: #e3ebe7;
+  --bg: #ffffff; /* neutral on purpose: a slight tint looks green on some laptop screens */
+  --code: #f5f4f1;
   --ink: #0c2230;
   --ink-2: #41575f;
   --rule: rgba(12, 34, 48, 0.15);
