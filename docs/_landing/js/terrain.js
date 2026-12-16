@@ -85,7 +85,7 @@ void main() {
   float fade = mix(0.25, 1.0, g1 * g1); // light while small, full as it lands: same clock as the size
   float inside = (1.0 - smoothstep(-fw, 0.0, d1)) * uOn * step(0.001, g1);
   vec3 tint = spur ? uSpur : mix(uAcc, uGround, mod(abs(k1), 2.0) < 0.5 ? 0.0 : uAlt);
-  float strength = (0.2 + 0.7 * elev) * uTint;
+  float strength = (0.35 + 0.6 * elev) * uTint; // a strong floor keeps the gold from going olive on the night sheet
   if (spur) strength *= step(0.5, fract((vXZ.x + vXZ.y) * 2.4)) * 0.9; // hatched: contested ground
   if (uHover > -0.5) strength *= abs(k1 - uHover) < 0.5 ? 1.25 : 0.35;
   col = mix(col, tint, inside * clamp(strength, 0.0, 1.0) * fade);
@@ -321,7 +321,7 @@ export async function createTerrain(el, onHover) {
       uniforms.uSpur.value.set(p.spur);
       uniforms.uInk.value.set(p.ink);
       dotMat.color.set(p.ink);
-      accMat.color.set(p.acc);
+      accMat.color.set(p.pin); // centroid marks in the logo's indigo
       spurMat.color.set(p.spur);
       poleMat.color.set(p.ink);
     },

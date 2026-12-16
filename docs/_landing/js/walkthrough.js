@@ -16,7 +16,7 @@ const DATA_SEED = 2;
 const RUN_SEED = 3;
 
 // colours for the current theme, as "r, g, b" (one figure per page, so module state is fine)
-// each cluster wears one of the five cluster colours (HUES); TB's orange (ACCENT) marks what
+// each cluster wears one of the five cluster colours (HUES); TB's gold (ACCENT) marks what
 // the algorithm is doing; spurious things are drawn in grey (DUST), not in a colour of their own
 let INK, DUST, ACCENT, HALO, GRID, HUES;
 function applyColors(theme) {

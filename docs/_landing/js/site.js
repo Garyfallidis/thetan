@@ -24,7 +24,7 @@ const syncTheme = () => {
   themeBtn.setAttribute("aria-label", `Switch to ${root.dataset.theme === "light" ? "dark" : "light"} mode`);
   if (!terrain) return;
   const css = getComputedStyle(site), v = (k) => css.getPropertyValue(k).trim();
-  terrain.setPalette({ ground: v("--bg"), contour: v("--contour"), ink: v("--ink"), acc: v("--acc"), spur: v("--spur"), tint: parseFloat(v("--tint")) || 0.9, grid: parseFloat(v("--grid")) || 0.14 });
+  terrain.setPalette({ ground: v("--bg"), contour: v("--contour"), ink: v("--ink"), acc: v("--fill"), pin: v("--blue"), spur: v("--spur"), tint: parseFloat(v("--tint")) || 0.9, grid: parseFloat(v("--grid")) || 0.14 });
 };
 themeBtn.addEventListener("click", () => {
   const next = root.dataset.theme === "light" ? "dark" : "light";

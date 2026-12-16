@@ -1,6 +1,6 @@
 // How the walkthrough and the θ playground draw, in the hero's language: each cluster
 // wears one of five colours (--k0..--k4) on its points, territory and ▼ mark; TB's
-// orange accent marks what the algorithm is doing; duplicates are hatched grey like
+// gold accent marks what the algorithm is doing; duplicates are hatched grey like
 // the hero's "double-counted" areas.
 
 // canvas inks; halo is the inset the drawings sit in (--code), as "r, g, b"
@@ -12,13 +12,13 @@ export const INKS = {
 const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ');
 export const currentTheme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
 
-// the page accent (--acc) and the cluster colours (--k0..--k4), as "r, g, b"; both follow the theme
+// the page accent, in its small-text shade (--acc-text), and the cluster colours (--k0..--k4), as "r, g, b"; both follow the theme
 const site = document.querySelector('.site') || document.documentElement;
 const cssRgb = (name, fallback) => {
   const v = getComputedStyle(site).getPropertyValue(name).trim();
   return /^#[0-9a-f]{6}$/i.test(v) ? rgbOf(v) : fallback;
 };
-export const accent = () => cssRgb('--acc', '255, 106, 43');
+export const accent = () => cssRgb('--acc-text', '255, 191, 31');
 export const clusterColors = () => [0, 1, 2, 3, 4].map((i) => cssRgb(`--k${i}`, '128, 128, 128'));
 
 // Greedy colouring: each centroid, in the order given, takes the colour whose nearest
