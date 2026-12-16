@@ -5,7 +5,7 @@
 
 // canvas inks; halo is the inset the drawings sit in (--code), as "r, g, b"
 export const INKS = {
-  light: { ink: '12, 34, 48', dust: '65, 87, 95', halo: '227, 235, 231', grid: 'rgba(12, 34, 48, 0.16)' },
+  light: { ink: '12, 34, 48', dust: '65, 87, 95', halo: '245, 244, 241', grid: 'rgba(12, 34, 48, 0.16)' },
   dark: { ink: '232, 240, 238', dust: '163, 184, 185', halo: '7, 20, 30', grid: 'rgba(190, 225, 225, 0.12)' },
 };
 
