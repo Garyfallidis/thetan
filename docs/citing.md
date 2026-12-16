@@ -3,17 +3,14 @@
 If Thetan helps your research, please cite the paper:
 
 > Eleftherios Garyfallidis, Serge Koudoro, Jong Sung Park, Sai Prajwal Reddy.
-> *Thetan Berserker Clustering.* IEEE Transactions on Pattern Analysis and
-> Machine Intelligence, 2025.
+> *Thetan Berserker Clustering.* Under review.
 
 ```bibtex
-@article{garyfallidis2025thetan,
-  title   = {Thetan Berserker Clustering},
-  author  = {Garyfallidis, Eleftherios and Koudoro, Serge
-             and Park, Jong Sung and Reddy, Sai Prajwal},
-  journal = {IEEE Transactions on Pattern Analysis
-             and Machine Intelligence},
-  year    = {2025}
+@unpublished{garyfallidis_thetan,
+  title  = {Thetan Berserker Clustering},
+  author = {Garyfallidis, Eleftherios and Koudoro, Serge
+            and Park, Jong Sung and Reddy, Sai Prajwal},
+  note   = {Under review}
 }
 ```
 

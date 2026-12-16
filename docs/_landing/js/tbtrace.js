@@ -1,6 +1,7 @@
-// Thetan in the browser: a faithful port of TS (Alg. 1) and TB (Alg. 2)
-// from thetan/core.pyx and thetan/berserker.py, plus the trace the
-// visualisation replays. Data are flat Float64Arrays of n * d values.
+// Thetan Berserker in the browser, with the trace the walkthrough replays:
+// a faithful port of TS (Alg. 1) and TB (Alg. 2) from thetan/core.pyx and
+// thetan/berserker.py. Data are flat Float64Arrays of n * d values.
+// (algos.js holds the lighter versions that drive the hero figure.)
 
 // ---------- randomness ----------
 
@@ -219,15 +220,6 @@ export function berserker(X, n, d, theta, rng = Math.random) {
   };
 }
 
-// TS on a fresh permutation, labels returned in the original order.
-export function sequentialShuffled(X, n, d, theta, rng = Math.random) {
-  const perm = permutation(n, rng);
-  const r = sequential(permute(X, d, perm), n, d, theta);
-  const labels = new Int32Array(n);
-  for (let i = 0; i < n; i++) labels[perm[i]] = r.labels[i];
-  return { centroids: r.centroids, K: r.K, labels };
-}
-
 // ---------- metrics ----------
 
 function comb2(x) { return (x * (x - 1)) / 2; }
@@ -248,58 +240,4 @@ export function adjustedRandIndex(a, b) {
   const expected = (sa * sb) / comb2(n);
   const max = (sa + sb) / 2;
   return max === expected ? 1 : (sij - expected) / (max - expected);
-}
-
-// fraction of true centres with no estimated centroid within `tol` (#MC)
-export function missedCentroids(trueC, Kt, estC, Ke, d, tol) {
-  let missed = 0;
-  for (let t = 0; t < Kt; t++) {
-    let hit = false;
-    for (let k = 0; k < Ke && !hit; k++) if (dist(trueC, t * d, estC, k * d, d) <= tol) hit = true;
-    if (!hit) missed++;
-  }
-  return missed;
-}
-
-// ---------- data ----------
-
-// The paper's simulation: an A x B grid of unit Gaussians, ell apart.
-export function gridGaussians(A, B, ell, per, rng, sigma = 1) {
-  const K = A * B, n = K * per, d = 2;
-  const X = new Float64Array(n * d), y = new Int32Array(n), centers = new Float64Array(K * d);
-  let i = 0;
-  for (let a = 0; a < A; a++) for (let b = 0; b < B; b++) {
-    const k = a * B + b;
-    const cx = (a - (A - 1) / 2) * ell, cy = (b - (B - 1) / 2) * ell;
-    centers[k * 2] = cx; centers[k * 2 + 1] = cy;
-    for (let s = 0; s < per; s++, i++) {
-      X[i * 2] = cx + sigma * randn(rng);
-      X[i * 2 + 1] = cy + sigma * randn(rng);
-      y[i] = k;
-    }
-  }
-  return { X, y, n, d, K, centers };
-}
-
-// Unit Gaussians in 3D whose centres keep at least `minSep` apart.
-export function blobs3D(K, minSep, radius, perMin, perMax, rng, sigma = 1) {
-  const centers = [];
-  let guard = 0;
-  while (centers.length < K && guard++ < 20000) {
-    const c = [0, 0, 0].map(() => (rng() * 2 - 1) * radius);
-    c[1] *= 0.55; // flatter, galaxy-like volume
-    if (Math.hypot(c[0], c[1] / 0.55, c[2]) > radius) continue;
-    if (centers.every((o) => Math.hypot(o[0] - c[0], o[1] - c[1], o[2] - c[2]) >= minSep)) centers.push(c);
-  }
-  const sizes = centers.map(() => Math.round(perMin + rng() * (perMax - perMin)));
-  const n = sizes.reduce((a, b) => a + b, 0), d = 3;
-  const X = new Float64Array(n * d), y = new Int32Array(n);
-  let i = 0;
-  centers.forEach((c, k) => {
-    for (let s = 0; s < sizes[k]; s++, i++) {
-      for (let j = 0; j < 3; j++) X[i * 3 + j] = c[j] + sigma * randn(rng);
-      y[i] = k;
-    }
-  });
-  return { X, y, n, d, K: centers.length, centers: Float64Array.from(centers.flat()) };
 }

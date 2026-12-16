@@ -150,8 +150,10 @@ def docs(ctx, *, clean, plot, serve, port, open_browser, build, build_dir):
     # docs/_static/thetan.css would never reach the site. The examples are not
     # run again: sphinx-gallery keeps its cache in docs/gallery.
     shutil.rmtree(html_dir, ignore_errors=True)
+    # No -j: pydata-sphinx-theme is not parallel-write safe, and under -W the
+    # warning Sphinx prints about it fails the build.
     cmd = [sys.executable, "-m", "sphinx", "-b", "dirhtml", "-W", "--keep-going",
-           "-j", "auto", ".", str(html_dir.relative_to(DOCS_DIR))]
+           ".", str(html_dir.relative_to(DOCS_DIR))]
     if not plot:
         cmd.extend(["-D", "plot_gallery=0"])
     # From the repo root, `python -m` would put the uncompiled thetan/

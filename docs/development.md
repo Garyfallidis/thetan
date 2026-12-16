@@ -33,10 +33,10 @@ spin docs --no-plot       # do not run the gallery examples
 spin docs --clean         # start from scratch
 ```
 
-The site lands in `docs/_build/site`: the landing page (`docs/_landing`)
-at its root, the Sphinx docs under `docs/`. Links are relative, so the
-folder can be served from any URL path, as on GitHub Pages. Warnings fail
-the build.
+The site lands in `docs/_build/site`: the landing page (`docs/_landing`,
+plain HTML, CSS and ES modules with no build step) at its root, the
+Sphinx docs under `docs/`. Links are relative, so the folder can be served
+from any URL path, as on GitHub Pages. Warnings fail the build.
 
 The API reference
 : Each page in `docs/api/` documents one module with `automodule`. The

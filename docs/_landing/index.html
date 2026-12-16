@@ -1,583 +1,430 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Thetan — Berserker Clustering</title>
-  <meta name="description" content="Thetan Berserker (TB): a two-pass, self-correcting clustering algorithm that infers the number of clusters from a single distance threshold θ." />
-  <meta name="theme-color" content="#04050a" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='29' fill='%2304050a' stroke='%23ff7a3d' stroke-width='3'/%3E%3Ctext x='32' y='45' font-family='Georgia,serif' font-style='italic' font-size='38' text-anchor='middle' fill='%23eef0f6'%3E%CE%B8%3C/text%3E%3C/svg%3E" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css" />
-  <script>
-    // apply a saved theme before first paint; otherwise the system setting decides
-    try {
-      const t = localStorage.getItem('thetan-theme');
-      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
-    } catch (e) {}
-  </script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Thetan: clustering with one distance</title>
+  <meta name="description" content="Thetan is an open-source family of clustering algorithms. Set one distance, θ, and it infers the number of clusters. No gradients, no GPU, linear memory.">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b1b26">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef3f0">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <!-- Set the theme before first paint so there is no flash. -->
+  <script>try{var t=localStorage.getItem('theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme='dark'}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&family=STIX+Two+Text:ital,wght@0,400..700;1,400..700&display=swap">
+  <link rel="stylesheet" href="css/site.css">
+  <script type="module" src="js/site.js"></script>
+  <script type="module" src="js/walkthrough.js"></script>
+  <script type="module" src="js/playground.js"></script>
 </head>
 <body>
-
-  <!-- ============ NAV ============ -->
-  <header class="nav">
-    <a class="brand" href="#top" aria-label="Thetan home">
-      <span class="brand-mark">θ</span>
-      <span class="brand-word">thetan</span>
+<!--
+THESIS: Clusters are summits. Thetan's data is drawn as a 3D survey sheet whose contour lines come from the live run, and θ is drawn to scale around every benchmark. Refuses the dark-neon particle hero and the cream editorial paper.
+OWN-WORLD: Night sheet #0b1b26 / day sheet #eef3f0, contour ink (aqua by night, sienna by day), hypsometric tint in the logo's gold, centroid benchmarks in its indigo, a navy install band, cluster colours (blue, teal, green, rose, violet) in the 2D figures, a ruled sheet frame carrying run metadata (n, d, sheet) with a true grid scale in the legend, Newsreader (optical sizes) for headlines and text, italic for the accent line, STIX Two for math, IBM Plex Mono for figures and code.
+STORY: See TB cluster live, drag θ, believe the paper's numbers, install it, cite it.
+FIRST VIEWPORT: full-bleed WebGL terrain inside a ruled sheet frame. Upper left: a TB badge, then the headline and lede. Under them: the θ slider with a live cluster count, then Install and Paper. Lower right: the map legend.
+-->
+<!-- Plain HTML, CSS and ES modules, no build step. js/site.js drives the hero's live
+     TB run and the console. -->
+<div class="site">
+  <a class="skip" href="#method">Skip to content</a>
+  <header class="bar">
+    <a class="mark" href="#top" aria-label="thetan, back to top">
+      <img src="logo.png" alt="" width="25" height="34">
+      thetan
     </a>
-    <nav class="nav-links" aria-label="Primary">
-      <a href="#how">Algorithm</a>
-      <a href="#ordering">Ordering</a>
-      <a href="#theta">θ</a>
-      <a href="#guarantees">Guarantees</a>
-      <a href="#performance">Performance</a>
-      <a href="docs/">Docs</a>
-      <a href="docs/gallery/">Gallery</a>
+    <nav aria-label="Sections">
+      <a href="#method">Method</a>
+      <a href="#evidence">Evidence</a>
+      <a href="#theory">Theory</a>
+      <a href="#install">Install</a>
+      <a href="#cite">Cite</a>
+      <a class="docs" href="docs/">Docs</a>
     </nav>
-    <div class="nav-actions">
-      <a class="search-pill" href="docs/search/" data-search>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4 4" /></svg>
-        <span>Search docs</span><kbd>Ctrl K</kbd>
+    <div class="bar-end">
+      <a class="gh" href="https://github.com/thetan-ai/thetan" aria-label="GitHub repository">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8Z"/></svg>
       </a>
-      <button class="theme-toggle" type="button" aria-label="Switch theme" data-theme-toggle>
-        <svg class="sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.6" /><path d="M10 1.8v2.2M10 16v2.2M1.8 10H4M16 10h2.2M4.2 4.2l1.6 1.6M14.2 14.2l1.6 1.6M4.2 15.8l1.6-1.6M14.2 5.8l1.6-1.6" /></svg>
-        <svg class="moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 12.3A7 7 0 0 1 7.7 3.5a7 7 0 1 0 8.8 8.8z" /></svg>
+      <button class="theme" type="button" aria-label="Switch theme">
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="sun"><circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="moon"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z"/></svg>
       </button>
-      <a class="btn btn-ghost" href="https://github.com/thetan-ai/thetan">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-        GitHub
-      </a>
     </div>
   </header>
 
-  <main>
-    <!-- ============ HERO ============ -->
-    <section id="top" class="hero" data-scene="hero">
-      <div class="hero-copy">
-        <p class="eyebrow"><span class="dot"></span> Open-source clustering · Thetan Berserker (TB)</p>
-        <h1 class="display">
-          One distance in.<br /><em>Every cluster</em> out.
-        </h1>
-        <p class="lede">
-          Thetan Berserker reads your data twice, corrects its own mistakes, and tells you how many
-          clusters there are. You set a distance, <span class="theta">θ</span>. It finds <span class="k">K</span>,
-          with no gradients and no GPU.
-        </p>
-        <div class="cta-row">
-          <a class="btn btn-primary" href="#how">See it work <span aria-hidden="true">↓</span></a>
-          <a class="btn btn-ghost" href="#quickstart">Quickstart</a>
-          <a class="btn btn-link" href="docs/getting-started/">Read the docs →</a>
+  <section class="hero" id="top" aria-label="Thetan Berserker">
+    <div class="terrain" aria-hidden="true"></div>
+    <div class="frame" aria-hidden="true">
+      <span class="tl"></span>
+      <span class="tr"></span>
+      <span class="bl">Synthetic data · computed in your browser</span>
+    </div>
+
+    <div class="hero-copy">
+      <p class="badge"><em class="pyr" aria-hidden="true"><s></s><s></s><s></s></em><b>TB</b> Thetan Berserker</p>
+
+      <h1><span>Self-correcting</span> <span>in two passes.</span></h1>
+      <p class="lede"><strong>Thetan Berserker</strong> cleans up its first pass, then puts the surviving centroids in front of a fresh shuffle, so they claim their territory before any point arrives. Order-robust, with K inferred.</p>
+
+      <div class="knob">
+        <label for="theta"><span class="theta">θ</span> = <output for="theta">3.6</output></label>
+        <input id="theta" type="range" min="1.5" max="6" step="0.1" value="3.6" aria-describedby="readout" style="--p: 46.67%">
+        <p id="readout" class="readout" aria-live="polite"></p>
+        <div class="orders">
+          <span class="orders-label">Same data, six shuffled orders</span>
+          <ol aria-label="Clusters found for six shuffled orders"></ol>
+          <button type="button" class="shuffle">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3h-3"/></svg>
+            Shuffle
+          </button>
         </div>
-        <dl class="hero-facts">
-          <div><dt>Hyperparameters</dt><dd>1 <span class="unit">θ</span></dd></div>
-          <div><dt>Passes over the data</dt><dd>2</dd></div>
-          <div><dt>Peak memory</dt><dd>O(n + Kd)</dd></div>
-        </dl>
+        <p class="synthetic">Synthetic data, clustered live in your browser. The first chip is the order drawn on the map.</p>
       </div>
+
+      <div class="ctas">
+        <a class="btn primary" href="#install">Install</a>
+        <a class="btn" href="docs/citing/">Read the paper</a>
+      </div>
+    </div>
+
+    <aside class="legend" aria-label="Figure legend">
+      <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+        <pattern id="hatch" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.4" height="3" fill="var(--spur)"/></pattern>
+      </svg>
+      <ul></ul>
+      <p>Drag to rotate · hover a centroid</p>
+    </aside>
+
+    <div class="tip" role="status" hidden></div>
+  </section>
+
+  <main>
+    <section id="method" class="method">
+      <div class="head">
+        <h2>How Thetan Berserker works</h2>
+        <p>Thetan Berserker is built on one primitive, Thetan Sequential: a single pass that joins each point to the nearest centroid within θ. TB runs it twice, with a cleanup after each pass.</p>
+      </div>
+      <ol class="steps">
+        <li><h3>Pass 1: Thetan Sequential</h3><p>One fast, order-sensitive pass over a random permutation of the data.</p></li>
+        <li><h3>Clean up with TS on the centroids</h3><p>Centroids within θ of each other land in one group. The oldest is kept. The rest are spurious and deleted, and their points move to the nearest survivor.</p></li>
+        <li><h3>Pass 2: prepend, then re-shuffle</h3><p>The cleaned centroids are placed in front of a fresh permutation. Each point is now compared with near-final centroids instead of whichever points happened to come first.</p></li>
+        <li><h3>A last cleanup, and stop</h3><p>It removes the few spurious centroids that outliers create. Two passes suffice: running up to 14 iterations adds nothing to NMI (paper, Fig. 8B).</p></li>
+      </ol>
+      <figure class="pseudo">
+        <figcaption>TB, in pseudocode</figcaption>
+        <pre><code>M₁ ← TS(shuffle(X), θ)
+M₂ ← M₁ \ spurious(TS(M₁, θ))
+M₃ ← TS(M₂ ∪ shuffle(X), θ)     # centroids first
+M⋆ ← M₃ \ spurious(TS(M₃, θ))
+λ⋆ ← reassign(X, M⋆)</code></pre>
+      </figure>
     </section>
 
-    <!-- ============ HOW IT WORKS (scrollytelling) ============ -->
-    <section id="how" class="how" data-scene="story">
-      <header class="section-head">
-        <p class="kicker">01 · The algorithm</p>
-        <h2>Two passes. One idea:<br /><em>let the centroids arrive first.</em></h2>
-        <p class="section-lede">
-          The figure follows one real run of TB, computed in your browser on 150 points drawn from
-          5 Gaussians, with θ = 3.6. Scroll, and each step of Algorithm 2 plays as a short loop.
-        </p>
-      </header>
+    <!-- One real TB run, replayed step by step. js/walkthrough.js draws the figure
+         and follows the scroll; clusters wear the --k0..--k4 colours. -->
+    <section id="walkthrough" class="walk">
+      <div class="head">
+        <h2>Two passes. One idea: <em>let the centroids arrive first.</em></h2>
+        <p>The figure follows one real run of Thetan Berserker, computed in your browser on 150 points drawn from 5 Gaussians, with <span class="theta">θ</span> = 3.6. Scroll, and each step of Algorithm 2 plays as a short loop.</p>
+      </div>
 
-      <div class="how-grid">
-        <div class="steps">
-          <article class="step" data-step="1">
-            <p class="step-num">Step 01 <span>Alg. 2 · lines 3–5</span></p>
+      <div class="walk-grid">
+        <div class="walk-steps">
+          <article class="walk-step" data-step="1">
+            <p class="step-num">Step 01</p>
             <h3>Pass 1 · Thetan Sequential</h3>
-            <p>
-              Shuffle the data, then visit each point exactly once. A point joins the nearest centroid
-              if it is closer than θ, and that centroid's running mean moves toward it. Otherwise
-              the point opens a new cluster.
-            </p>
+            <p>Shuffle the data, then visit each point exactly once. A point joins the nearest centroid if it is closer than θ, and that centroid's running mean moves toward it. Otherwise the point opens a new cluster.</p>
             <pre class="rule"><code><span class="kw">for</span> x <span class="kw">in</span> shuffle(X):
     μ ← nearest centroid
     <span class="kw">if</span> ‖x − μ‖ &lt; θ:  join μ, update its mean
     <span class="kw">else</span>:            open a new cluster at x</code></pre>
-            <p class="muted">
-              Fast and online, but order-sensitive: centroids are still moving, so an early point can open
-              a cluster <em>between</em> two true groups.
-            </p>
+            <p class="muted">Fast and online, but order-sensitive: centroids are still moving, so an early point can open a cluster <em>between</em> two true groups.</p>
+            <div class="algo">
+              <p class="algo-title"><span>Algorithm 2</span> lines 3–5</p>
+              <ol class="algo-lines">
+                <li data-l="3">π<sub>1</sub> ∼ Unif(S<sub>n</sub>)<i>draw permutation</i></li>
+                <li data-l="4">X<sub>1</sub> ← X[π<sub>1</sub>]<i>permute data</i></li>
+                <li data-l="5">{M<sub>1</sub>, λ<sub>1</sub>} ← <b>TS</b>(X<sub>1</sub>, θ)<i>first pass</i></li>
+              </ol>
+            </div>
           </article>
 
-          <article class="step" data-step="2">
-            <p class="step-num">Step 02 <span>Alg. 2 · lines 6–7</span></p>
+          <article class="walk-step" data-step="2">
+            <p class="step-num">Step 02</p>
             <h3>Cleanup · TS on the centroids</h3>
-            <p>
-              Run the very same TS on the centroids alone. Centroids within θ of each other land in one group.
-              The oldest is kept, and the rest are flagged as <span class="spur">spurious</span> (ζ₁).
-            </p>
-            <p class="muted">
-              No new machinery: TB reuses TS on the data, on the centroids, and on both together.
-            </p>
+            <p>Run the very same TS on the centroids alone. Centroids within θ of each other land in one group. The oldest is kept, and the rest are flagged as <span class="flag">spurious</span> (ζ<sub>1</sub>).</p>
+            <p class="muted">No new machinery: TB reuses TS on the data, on the centroids, and on both together.</p>
+            <div class="algo">
+              <p class="algo-title"><span>Algorithm 2</span> lines 6–7</p>
+              <ol class="algo-lines">
+                <li data-l="6">{M̂<sub>1</sub>, λ̂<sub>1</sub>} ← <b>TS</b>(M<sub>1</sub>, θ)<i>cluster centroids</i></li>
+                <li data-l="7">{ζ<sub>1</sub>, λ<sub>1</sub>} ← candidates(M<sub>1</sub>, λ̂<sub>1</sub>, λ<sub>1</sub>)<i>find errors</i></li>
+              </ol>
+            </div>
           </article>
 
-          <article class="step" data-step="3">
-            <p class="step-num">Step 03 <span>Alg. 2 · lines 8–10</span></p>
+          <article class="walk-step" data-step="3">
+            <p class="step-num">Step 03</p>
             <h3>Delete &amp; reassign</h3>
-            <p>
-              Spurious centroids are deleted. Their points move to the nearest surviving centroid, and
-              centroids are recomputed from the labels (M⋆₂).
-            </p>
-            <p class="muted">
-              This removes duplicates, but it cannot undo early assignments. Hence a second pass.
-            </p>
+            <p>Spurious centroids are deleted. Their points move to the nearest surviving centroid, and centroids are recomputed from the labels (M<sup>*</sup><sub>2</sub>).</p>
+            <p class="muted">This removes duplicates, but it cannot undo early assignments. Hence a second pass.</p>
+            <div class="algo">
+              <p class="algo-title"><span>Algorithm 2</span> lines 8–10</p>
+              <ol class="algo-lines">
+                <li data-l="8">M<sub>2</sub> ← M<sub>1</sub> \ ζ<sub>1</sub><i>delete spurious</i></li>
+                <li data-l="9">λ<sub>2</sub> ← reassign(X<sub>1</sub>, M<sub>2</sub>, λ<sub>1</sub>)</li>
+                <li data-l="10">M<sup>*</sup><sub>2</sub> ← centroids(X<sub>1</sub>, λ<sub>2</sub>)</li>
+              </ol>
+            </div>
           </article>
 
-          <article class="step" data-step="4">
-            <p class="step-num">Step 04 <span>Alg. 2 · lines 11–13</span></p>
+          <article class="walk-step" data-step="4">
+            <p class="step-num">Step 04</p>
             <h3>Pass 2 · Prepend, then re-shuffle</h3>
-            <p>
-              The key move. The cleaned centroids are placed <em>in front of</em> a fresh permutation of the
-              data, M⋆₂ ∪ X₂. Every berserker claims its territory before the first data point arrives.
-            </p>
-            <p class="muted">
-              Each point is now compared with near-final centroids instead of whichever points happened to come first.
-            </p>
+            <p>The key move. The cleaned centroids are placed <em>in front of</em> a fresh permutation of the data, M<sup>*</sup><sub>2</sub> ∪ X<sub>2</sub>. Every berserker claims its territory before the first data point arrives.</p>
+            <p class="muted">Each point is now compared with near-final centroids instead of whichever points happened to come first.</p>
+            <div class="algo">
+              <p class="algo-title"><span>Algorithm 2</span> lines 11–13</p>
+              <ol class="algo-lines">
+                <li data-l="11">π<sub>2</sub> ∼ Unif(S<sub>n</sub>)<i>new permutation</i></li>
+                <li data-l="12">X<sub>2</sub> ← X[π<sub>2</sub>]</li>
+                <li data-l="13">{M<sub>3</sub>, λ<sub>3</sub>} ← <b>TS</b>(M<sup>*</sup><sub>2</sub> ∪ X<sub>2</sub>, θ)<i>second pass</i></li>
+              </ol>
+            </div>
           </article>
 
-          <article class="step" data-step="5">
-            <p class="step-num">Step 05 <span>Alg. 2 · lines 14–19</span></p>
+          <article class="walk-step" data-step="5">
+            <p class="step-num">Step 05</p>
             <h3>Second cleanup · a fixed point</h3>
-            <p>
-              A last cleanup removes the few spurious centroids that outliers create in pass 2, and the
-              permutation is inverted. TB returns centroids M⋆ and labels λ⋆.
-            </p>
-            <p class="muted">
-              Two passes suffice. Running up to 14 iterations gives no further gain in NMI (paper, Fig. 8B).
-            </p>
+            <p>A last cleanup removes the few spurious centroids that outliers create in pass 2, and the permutation is inverted. TB returns centroids M<sup>*</sup> and labels λ<sup>*</sup>.</p>
+            <p class="muted">Two passes suffice. Running up to 14 iterations gives no further gain in NMI (paper, Fig. 8B).</p>
+            <div class="algo">
+              <p class="algo-title"><span>Algorithm 2</span> lines 14–19</p>
+              <ol class="algo-lines">
+                <li data-l="14">{M̂<sub>3</sub>, λ̂<sub>3</sub>} ← <b>TS</b>(M<sub>3</sub>, θ)</li>
+                <li data-l="15">{ζ<sub>2</sub>, λ<sub>3</sub>} ← candidates(M<sub>3</sub>, λ̂<sub>3</sub>, λ<sub>3</sub>)</li>
+                <li data-l="16">M′<sub>3</sub> ← M<sub>3</sub> \ ζ<sub>2</sub></li>
+                <li data-l="17">λ′<sub>3</sub> ← reassign(X<sub>2</sub>, M′<sub>3</sub>, λ<sub>3</sub>)</li>
+                <li data-l="18">λ<sup>*</sup> ← λ′<sub>3</sub>[π<sub>2</sub><sup>−1</sup>]<i>invert permutation</i></li>
+                <li data-l="19">M<sup>*</sup> ← centroids(X, λ<sup>*</sup>)</li>
+              </ol>
+            </div>
           </article>
         </div>
 
         <aside class="fig" aria-label="One run of Thetan Berserker, step by step">
           <div class="fig-card">
             <ol class="fig-steps">
-              <li><button type="button" data-go="1"><span>1</span>Pass 1</button></li>
-              <li><button type="button" data-go="2"><span>2</span>Find duplicates</button></li>
-              <li><button type="button" data-go="3"><span>3</span>Merge</button></li>
-              <li><button type="button" data-go="4"><span>4</span>Pass 2</button></li>
-              <li><button type="button" data-go="5"><span>5</span>Final</button></li>
+              <li><button type="button" data-go="1"><span>01</span>Pass 1</button></li>
+              <li><button type="button" data-go="2"><span>02</span>Find duplicates</button></li>
+              <li><button type="button" data-go="3"><span>03</span>Merge</button></li>
+              <li><button type="button" data-go="4"><span>04</span>Pass 2</button></li>
+              <li><button type="button" data-go="5"><span>05</span>Final</button></li>
             </ol>
-            <div class="fig-stage"><canvas data-explainer></canvas></div>
+            <div class="fig-stage"><canvas></canvas><p class="fig-stats" data-fig="stats"></p></div>
             <p class="fig-caption" data-fig="caption" aria-live="polite"></p>
-            <p class="fig-stats" data-fig="stats"></p>
-            <div class="fig-algo">
-              <p class="algo-title"><span>Algorithm 2</span> lines in this step</p>
-              <ol class="algo-lines">
-                <li data-l="1"><b>Input:</b> data X ∈ ℝ<sup>n×d</sup>, parameter θ &gt; 0</li>
-                <li data-l="2"><b>Output:</b> clustering C⋆ = {M⋆, λ⋆}</li>
-                <li data-l="3">π₁ ∼ Unif(S<sub>n</sub>)<i>draw permutation</i></li>
-                <li data-l="4">X₁ ← X[π₁]<i>permute data</i></li>
-                <li data-l="5">{M₁, λ₁} ← <b>TS</b>(X₁, θ)<i>first pass</i></li>
-                <li data-l="6">{M̂₁, λ̂₁} ← <b>TS</b>(M₁, θ)<i>cluster centroids</i></li>
-                <li data-l="7">{ζ₁, λ₁} ← candidates(M₁, λ̂₁, λ₁)<i>find errors</i></li>
-                <li data-l="8">M₂ ← M₁ \ ζ₁<i>delete spurious</i></li>
-                <li data-l="9">λ₂ ← reassign(X₁, M₂, λ₁)</li>
-                <li data-l="10">M⋆₂ ← centroids(X₁, λ₂)</li>
-                <li data-l="11">π₂ ∼ Unif(S<sub>n</sub>)<i>new permutation</i></li>
-                <li data-l="12">X₂ ← X[π₂]</li>
-                <li data-l="13">{M₃, λ₃} ← <b>TS</b>(M⋆₂ ∪ X₂, θ)<i>second pass</i></li>
-                <li data-l="14">{M̂₃, λ̂₃} ← <b>TS</b>(M₃, θ)</li>
-                <li data-l="15">{ζ₂, λ₃} ← candidates(M₃, λ̂₃, λ₃)</li>
-                <li data-l="16">M′₃ ← M₃ \ ζ₂</li>
-                <li data-l="17">λ′₃ ← reassign(X₂, M′₃, λ₃)</li>
-                <li data-l="18">λ⋆ ← λ′₃[π₂⁻¹]<i>invert permutation</i></li>
-                <li data-l="19">M⋆ ← centroids(X, λ⋆)</li>
-              </ol>
-              <button class="fig-more" type="button" aria-expanded="false" data-algo-toggle>Show all 19 lines</button>
-            </div>
           </div>
         </aside>
       </div>
     </section>
 
-    <!-- ============ ORDERING PROBLEM ============ -->
-    <section id="ordering" class="panel-section" data-scene="ambient">
-      <div class="wrap">
-        <header class="section-head">
-          <p class="kicker">02 · The ordering problem</p>
-          <h2>Same data. New order.<br /><em>Same answer.</em></h2>
-          <p class="section-lede">
-            Sequential clustering is fast, but shuffle the input and the partition changes. Below, both methods
-            read the paper's simulation (a 10 × 10 grid of unit Gaussians, ℓ = 5, θ = 3.6) in a fresh random order
-            every few seconds. Both are computed live.
-          </p>
-        </header>
-
-        <div class="duel" data-duel>
-          <figure class="duel-panel" data-method="ts">
-            <figcaption>
-              <span class="tag">TS</span> Thetan Sequential <span class="sub">one pass</span>
-            </figcaption>
-            <div class="duel-canvas"><canvas></canvas></div>
-            <dl class="duel-stats">
-              <div><dt>Clusters found</dt><dd><b data-k>–</b> <span>/ 100</span></dd></div>
-              <div><dt>Off-centre centroids</dt><dd data-off>–</dd></div>
-              <div><dt>Agreement with last order</dt><dd data-agree>–</dd></div>
-            </dl>
-          </figure>
-          <figure class="duel-panel is-tb" data-method="tb">
-            <figcaption>
-              <span class="tag">TB</span> Thetan Berserker <span class="sub">two passes</span>
-            </figcaption>
-            <div class="duel-canvas"><canvas></canvas></div>
-            <dl class="duel-stats">
-              <div><dt>Clusters found</dt><dd><b data-k>–</b> <span>/ 100</span></dd></div>
-              <div><dt>Off-centre centroids</dt><dd data-off>–</dd></div>
-              <div><dt>Agreement with last order</dt><dd data-agree>–</dd></div>
-            </dl>
-          </figure>
-        </div>
-        <div class="duel-bar">
-          <button class="btn btn-ghost" type="button" data-duel-shuffle>Shuffle order</button>
-          <button class="btn btn-ghost" type="button" data-duel-pause aria-pressed="false">Pause</button>
-          <p class="duel-legend">
-            <span class="lg lg-off"></span>off-centre: more than 1 unit from every true centre ·
-            agreement: adjusted Rand index between consecutive shuffles ·
-            shuffle <b data-duel-count>0</b>
-          </p>
-        </div>
-        <p class="footnote">
-          Paper, 30 × 10 grid over 20 orders: two orders agreed with a mean ARI of 0.956 after one pass and 0.990 after TB,
-          removing about 77% of the order-induced disagreement.
-        </p>
+    <!-- The θ playground: TB and TS rerun on every slider move. js/playground.js. -->
+    <section id="playground" class="play">
+      <div class="head">
+        <h2><em class="theta">θ</em> is the only knob.</h2>
+        <p>Theorem 1 gives the rule: choose θ above the widest cluster and below the narrowest gap, and a single pass recovers every cluster with no splits and no merges. In practice, set θ to the largest expected cluster diameter. When unsure, err small.</p>
       </div>
-    </section>
 
-    <!-- ============ THETA PLAYGROUND ============ -->
-    <section id="theta" class="playground" data-scene="ambient">
-      <figure class="play-map" data-map>
-        <div class="play-map-canvas"><canvas role="img" aria-label="Clusters found at the chosen θ"></canvas></div>
-        <figcaption class="play-legend">
-          <span><i class="lg-dot"></i>centroid</span>
-          <span><i class="lg-ring"></i>θ around it, to scale</span>
-          <span><i class="lg-hollow"></i>outlier cluster, fewer than 8 points</span>
-        </figcaption>
-      </figure>
-      <div class="play-panel">
-        <p class="kicker">03 · One parameter</p>
-        <h2><em>θ</em> is the only knob.</h2>
-        <p>
-          Theorem 1 gives the rule: choose θ above the widest cluster and below the narrowest gap, and a single pass recovers
-          every cluster with no splits and no merges. In practice, set θ to the largest expected cluster diameter.
-          When unsure, err small.
-        </p>
+      <div class="play-grid">
+        <figure class="play-map">
+          <div class="play-map-canvas"><canvas role="img" aria-label="Clusters found at the chosen θ"></canvas></div>
+          <figcaption class="play-legend">
+            <span><svg viewBox="0 0 16 16" aria-hidden="true"><path class="lg-pin" d="M2 4.5h12L8 14Z"/></svg>centroid, one colour per cluster</span>
+            <span><svg viewBox="0 0 16 16" aria-hidden="true"><circle class="lg-terr" cx="8" cy="8" r="6.5"/></svg>its territory, θ to scale</span>
+            <span><svg viewBox="0 0 16 16" aria-hidden="true"><path class="lg-out" d="M3 5h10L8 13Z"/></svg>outlier cluster, fewer than 8 points</span>
+          </figcaption>
+        </figure>
 
-        <div class="control">
-          <label for="theta-slider">θ <output id="theta-out">3.8</output></label>
-          <input id="theta-slider" type="range" min="1.5" max="9" step="0.1" value="3.8" />
-        </div>
-
-        <div class="seg" role="radiogroup" aria-label="Method">
-          <button type="button" role="radio" aria-checked="false" data-method="ts">TS · one pass</button>
-          <button type="button" role="radio" aria-checked="true" data-method="tb">TB · two passes</button>
-        </div>
-
-        <dl class="readout">
-          <div><dt>Clusters inferred</dt><dd><b data-play="k">–</b></dd></div>
-          <div><dt>True clusters</dt><dd data-play="truek">12</dd></div>
-          <div><dt>ARI vs truth</dt><dd data-play="ari">–</dd></div>
-          <div><dt>Runtime</dt><dd data-play="ms">–</dd></div>
-        </dl>
-        <p class="play-note" data-play="outliers"></p>
-
-        <div class="sweep">
-          <div class="sweep-head">
-            <p>Clusters inferred across θ</p>
-            <p class="sweep-legend"><span class="sw sw-tb"></span>TB <span class="sw sw-ts"></span>TS <span class="sw sw-true"></span>true K</p>
+        <div class="play-panel">
+          <div class="control">
+            <label for="play-theta"><span class="theta">θ</span> <output for="play-theta">3.8</output></label>
+            <input id="play-theta" type="range" min="1.5" max="9" step="0.1" value="3.8">
           </div>
-          <div class="sweep-chart" data-sweep><p class="sweep-wait">Sweeping θ…</p></div>
-        </div>
 
-        <div class="play-actions">
-          <button class="btn btn-ghost" type="button" data-play-action="shuffle">Reshuffle order</button>
-          <button class="btn btn-ghost" type="button" data-play-action="data">New data</button>
-        </div>
-        <p class="footnote">Twelve unit Gaussians, computed live in your browser on a single thread.</p>
-      </div>
-    </section>
+          <div class="seg" role="radiogroup" aria-label="Method">
+            <button type="button" role="radio" aria-checked="false" data-method="ts">TS · one pass</button>
+            <button type="button" role="radio" aria-checked="true" data-method="tb">TB · two passes</button>
+          </div>
 
-    <!-- ============ GUARANTEES ============ -->
-    <section id="guarantees" class="panel-section" data-scene="ambient">
-      <div class="wrap">
-        <header class="section-head">
-          <p class="kicker">04 · Theory</p>
-          <h2>Guarantees, <em>not heuristics.</em></h2>
-          <p class="section-lede">
-            The proofs use uniform samples in d-dimensional balls under the ℓ₂ norm, with extensions to Gaussians in the appendix.
-            Each step of TB rests on one of them.
-          </p>
-        </header>
+          <dl class="play-readout">
+            <div><dt>Clusters inferred</dt><dd><b data-play="k">–</b></dd></div>
+            <div><dt>True clusters</dt><dd data-play="truek">12</dd></div>
+            <div><dt>ARI vs truth</dt><dd data-play="ari">–</dd></div>
+            <div><dt>Runtime</dt><dd data-play="ms">–</dd></div>
+          </dl>
+          <p class="play-note" data-play="outliers"></p>
 
-        <div class="theorems">
-          <article class="thm">
-            <p class="thm-id">Lemma 1</p>
-            <h3>Separation is preserved</h3>
-            <p>If every pair of points from different clusters is at least θ apart, TS never merges two clusters, whatever the order.</p>
-            <p class="math">‖x<sub>i</sub> − x<sub>j</sub>‖ ≥ θ ⇒ no cross-cluster merge</p>
-          </article>
-          <article class="thm">
-            <p class="thm-id">Theorem 1</p>
-            <h3>One-to-one recovery</h3>
-            <p>When θ exceeds every cluster diameter and stays below every gap, a single TS pass returns exactly K clusters: no merges, no splits.</p>
-            <p class="math">max<sub>k</sub> D<sub>k</sub> &lt; θ ≤ ω</p>
-          </article>
-          <article class="thm thm-wide">
-            <div>
-              <p class="thm-id">Propositions 1 &amp; 2</p>
-              <h3>Short edges vanish with dimension</h3>
-              <p>
-                For two balls of radius θ/2 whose centres are 3θ/2 apart, the chance that a cross-ball pair lies within θ decays
-                exponentially in d. Order mistakes become rarer as dimension grows.
-              </p>
-              <p class="math">p<sub>θ</sub> ≈ 0.217 · e<sup>−0.594 d</sup></p>
+          <div class="sweep">
+            <div class="sweep-head">
+              <p>Clusters inferred across θ</p>
+              <p class="sweep-legend"><span class="sw sw-tb"></span>TB <span class="sw sw-ts"></span>TS <span class="sw sw-true"></span>true K</p>
             </div>
-            <div class="chart" data-chart="ptheta" aria-label="Probability of a short inter-ball edge by dimension"></div>
-          </article>
-          <article class="thm">
-            <p class="thm-id">Lemma 2 · Theorem 2</p>
-            <h3>Self-correction in two passes</h3>
-            <p>A centroid born from a spurious cross-cluster merge lies within θ of a true centre, so the second pass absorbs it.</p>
-            <p class="math">‖μ<sub>m</sub> − ν<sub>1</sub>‖ ≤ ½‖y − x‖ + θ/2 &lt; θ</p>
-          </article>
-          <article class="thm">
-            <p class="thm-id">Theorems 3 · 4</p>
-            <h3>Order independence</h3>
-            <p>For balls of radius r whose centres are more than 4r apart, the cleanup and the prepended second pass give the same result for every order.</p>
-            <p class="math">2r &lt; θ &lt; ℓ − 2ε</p>
-          </article>
-          <article class="thm">
-            <p class="thm-id">Theorems 5 · 6</p>
-            <h3>Explicit cost bounds</h3>
-            <p>Time is linear when there is one cluster and quadratic only when every point is its own cluster. Memory stays linear, with in-place permutations.</p>
-            <p class="math">O(nd) … O(n²d) time · O(n + Kd) memory</p>
-          </article>
+            <div class="sweep-chart" data-sweep><p class="sweep-wait">Sweeping θ…</p></div>
+          </div>
+
+          <div class="play-actions">
+            <button class="btn" type="button" data-play-action="shuffle">Reshuffle order</button>
+            <button class="btn" type="button" data-play-action="data">New data</button>
+          </div>
+          <p class="play-foot">Twelve unit Gaussians, computed live in your browser on a single thread.</p>
         </div>
       </div>
     </section>
 
-    <!-- ============ PERFORMANCE ============ -->
-    <section id="performance" class="panel-section" data-scene="ambient">
-      <div class="wrap">
-        <header class="section-head">
-          <p class="kicker">05 · Performance</p>
-          <h2>A million points. <em>2.7 seconds.</em></h2>
-          <p class="section-lede">
-            300 Gaussian clusters, 1,000,000 points, a single CPU thread (paper, Fig. 14). The KMeans variants were given the
-            true K = 300. TB inferred it, returning 300.4 clusters on average, with the highest NMI (0.975) and ARI (0.954).
-          </p>
-        </header>
+    <section id="evidence" class="evidence">
+      <div class="head">
+        <h2>A million points. 2.7 seconds.</h2>
+        <p>300 Gaussian clusters, 1,000,000 points, a single CPU thread. The KMeans variants were given the true K = 300. Thetan Berserker inferred it, returning 300.4 clusters on average, with the highest NMI (0.975) and ARI (0.954).</p>
+      </div>
+      <div class="charts">
+        <figure class="bars">
+          <figcaption><b>Runtime</b> at n = 1,000,000 · seconds, log scale · shorter is better</figcaption>
+          <ul>
+            <li class="us"><span class="name">Thetan Berserker<small> · K inferred</small></span><span class="track"><span class="fill" style="width: 10.78%"></span></span><span class="val">2.7 s</span></li>
+            <li><span class="name">Mini-Batch KMeans<small> · given K</small></span><span class="track"><span class="fill" style="width: 29.4%"></span></span><span class="val">15 s</span></li>
+            <li><span class="name">KMeans<small> · given K</small></span><span class="track"><span class="fill" style="width: 35.78%"></span></span><span class="val">27 s</span></li>
+            <li><span class="name">HDBSCAN</span><span class="track"><span class="fill" style="width: 92.43%"></span></span><span class="val">83 min</span></li>
+          </ul>
+          <div class="axis" aria-hidden="true"><span>1 s</span><span>10 s</span><span>100 s</span><span>1,000 s</span><span>10,000 s</span></div>
+        </figure>
+        <figure class="bars">
+          <figcaption><b>Peak memory</b> at n = 1,000,000 · megabytes, log scale · shorter is better</figcaption>
+          <ul>
+            <li class="us"><span class="name">Thetan Berserker</span><span class="track"><span class="fill" style="width: 29.55%"></span></span><span class="val">77 MB</span></li>
+            <li><span class="name">Mini-Batch KMeans</span><span class="track"><span class="fill" style="width: 16.84%"></span></span><span class="val">32 MB</span></li>
+            <li><span class="name">KMeans</span><span class="track"><span class="fill" style="width: 44.35%"></span></span><span class="val">214 MB</span></li>
+            <li><span class="name">HDBSCAN</span><span class="track"><span class="fill" style="width: 69.31%"></span></span><span class="val">1.2 GB</span></li>
+          </ul>
+          <div class="axis" aria-hidden="true"><span>10 MB</span><span>100 MB</span><span>1 GB</span><span>10 GB</span></div>
+        </figure>
+      </div>
+      <p class="src">Both charts: paper, Fig. 14</p>
 
-        <div class="perf-grid">
-          <figure class="chart-card">
-            <figcaption>
-              <p class="chart-title">Runtime at n = 1,000,000</p>
-              <p class="chart-sub">seconds, log scale · lower is better</p>
-            </figcaption>
-            <div class="chart" data-chart="runtime"></div>
-          </figure>
-          <figure class="chart-card">
-            <figcaption>
-              <p class="chart-title">Peak memory at n = 1,000,000</p>
-              <p class="chart-sub">megabytes, log scale · lower is better</p>
-            </figcaption>
-            <div class="chart" data-chart="memory"></div>
-          </figure>
-        </div>
-
-        <div class="stats">
-          <div class="stat">
-            <p class="stat-label">Missed centroids</p>
-            <p class="stat-value">40.3 <span class="arrow">→</span> <b>0.8</b></p>
-            <p class="stat-note">one pass vs full TB, 300 true clusters, 20 orders</p>
-          </div>
-          <div class="stat">
-            <p class="stat-label">Clusters returned</p>
-            <p class="stat-value">321.3 <span class="arrow">→</span> <b>300.8</b></p>
-            <p class="stat-note">for 300 true clusters, without being told K</p>
-          </div>
-          <div class="stat">
-            <p class="stat-label">Runtime growth</p>
-            <p class="stat-value"><b>1.04</b> <span class="vs">vs 2.02</span></p>
-            <p class="stat-note">log-log slope in n: TB is linear, HDBSCAN quadratic</p>
-          </div>
-          <div class="stat">
-            <p class="stat-label">Robust to θ</p>
-            <p class="stat-value"><b>2.8 – 3.9</b></p>
-            <p class="stat-note">θ range where NMI and ARI stay within 2% of their peak</p>
-          </div>
-        </div>
+      <div class="ledger-wrap">
+        <table class="ledger">
+          <caption>What the second pass buys. Paper, one pass vs full TB.</caption>
+          <thead>
+            <tr><th scope="col">Measure</th><th scope="col">One pass</th><th scope="col">Berserker</th><th scope="col">Setting</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Missed centroids</th><td>40.3</td><td class="win">0.8</td><td>300 true clusters, 20 orders</td></tr>
+            <tr><th scope="row">Clusters returned</th><td>321.3</td><td class="win">300.8</td><td>300 true, without being told K</td></tr>
+            <tr><th scope="row">Agreement between orders</th><td>0.956</td><td class="win">0.990</td><td>30 × 10 grid, 20 orders; mean ARI, 77% of the disagreement removed</td></tr>
+          </tbody>
+        </table>
+        <p class="aside">TB's runtime grows with a log-log slope of <b>1.04</b> in n, against <b>2.02</b> for HDBSCAN. NMI and ARI stay within 2% of their peak for any <span class="theta">θ</span> from <b>2.8</b> to <b>3.9</b>. Source: the paper's scalability and sensitivity studies.</p>
       </div>
     </section>
 
-    <!-- ============ FAMILY ============ -->
-    <section id="family" class="panel-section" data-scene="ambient">
-      <div class="wrap">
-        <header class="section-head">
-          <p class="kicker">06 · The Thetan family</p>
-          <h2>One primitive, <em>five algorithms.</em></h2>
-          <p class="section-lede">Thetan Sequential is the core primitive. Everything else is built from it.</p>
-        </header>
-        <div class="family">
-          <article class="fam">
-            <p class="fam-code">TS</p>
-            <h3>Thetan Sequential</h3>
-            <p>One pass, one θ. Online and streaming-friendly. The building block.</p>
-          </article>
-          <article class="fam fam-main">
-            <p class="fam-code">TB</p>
-            <h3>Thetan Berserker</h3>
-            <p>Two passes with self-correction. Order-robust, and K is inferred. The primary method.</p>
-          </article>
-          <article class="fam">
-            <p class="fam-code">TSR</p>
-            <h3>TS Randomized</h3>
-            <p>Runs TS over several shuffles (default 10), re-clusters all centroids, and reassigns.</p>
-          </article>
-          <article class="fam">
-            <p class="fam-code">TBK</p>
-            <h3>TB → KMeans</h3>
-            <p>Seeds KMeans with the centroids of TB's K largest clusters.</p>
-          </article>
-          <article class="fam">
-            <p class="fam-code">TBSCAN</p>
-            <h3>TB → DBSCAN</h3>
-            <p>Density-based linking of TB centroids for non-linear shapes. Up to 5,000× faster than DBSCAN on 375k-point spirals.</p>
-          </article>
-        </div>
+    <section id="theory" class="theory">
+      <div class="head">
+        <h2>Guarantees, not heuristics.</h2>
+        <p>The proofs use uniform samples in d-dimensional balls under the ℓ₂ norm, with Gaussian extensions in the appendix. The rule for <span class="theta">θ</span>: set it above the widest cluster and below the narrowest gap. When unsure, err small.</p>
       </div>
+      <ol class="proofs">
+        <li>
+          <span class="ref">Lemma 1</span>
+          <div><h3>Separation is preserved</h3><p>If points from different clusters are at least θ apart, TS never merges two clusters, whatever the order.</p></div>
+          <p class="math"><span class="expr"><span class="up">‖</span>x<sub>i</sub> − x<sub>j</sub><span class="up">‖</span> ≥ θ ⇒ no cross-cluster merge</span></p>
+        </li>
+        <li>
+          <span class="ref">Theorem 1</span>
+          <div><h3>One-to-one recovery</h3><p>When θ exceeds every cluster diameter and stays below every gap, a single TS pass returns exactly K clusters.</p></div>
+          <p class="math"><span class="expr">max<sub>k</sub> D<sub>k</sub> &lt; θ ≤ ω</span></p>
+        </li>
+        <li>
+          <span class="ref">Lemma 2 · Theorem 2</span>
+          <div><h3>Self-correction in two passes</h3><p>A centroid born from a spurious merge lies within θ of a true centre, so the second pass absorbs it.</p></div>
+          <p class="math"><span class="expr"><span class="up">‖</span>μ<sub>m</sub> − ν<sub>1</sub><span class="up">‖</span> ≤ ½<span class="up">‖</span>y − x<span class="up">‖</span> + θ/2 &lt; θ</span></p>
+        </li>
+        <li>
+          <span class="ref">Theorems 3 · 4</span>
+          <div><h3>Order independence</h3><p>For balls of radius r whose centres are more than 4r apart, TB gives the same result for every order.</p></div>
+          <p class="math"><span class="expr">2r &lt; θ &lt; ℓ − 2ε</span></p>
+        </li>
+        <li>
+          <span class="ref">Theorems 5 · 6</span>
+          <div><h3>Explicit cost bounds</h3><p>Time is linear for one cluster and quadratic only when every point is its own cluster. Memory stays linear.</p></div>
+          <p class="math"><span class="expr">O(nd) … O(n²d) time</span> · <span class="expr">O(n + Kd) memory</span></p>
+        </li>
+      </ol>
     </section>
 
-    <!-- ============ QUICKSTART ============ -->
-    <section id="quickstart" class="panel-section" data-scene="ambient">
-      <div class="wrap quick">
-        <header class="section-head">
-          <p class="kicker">07 · Quickstart</p>
-          <h2>Three lines <em>to a clustering.</em></h2>
-          <p class="section-lede">
-            The Thetan kernels are written in Cython and called from Python. Nine <a href="docs/guide/metrics/">distance metrics</a> ship with them,
-            including euclidean, cosine, L1 and arccos.
-          </p>
-        </header>
-        <div class="code-card">
-          <div class="tabs" role="tablist">
-            <button role="tab" aria-selected="true" data-tab="install">Install</button>
-            <button role="tab" aria-selected="false" data-tab="cluster">Cluster</button>
-            <button role="tab" aria-selected="false" data-tab="compare">TS vs TB</button>
-            <button class="copy" type="button" data-copy>Copy</button>
-          </div>
-          <pre data-panel="install"><code>git clone https://github.com/thetan-ai/thetan.git
-cd thetan
-pip install -r requirements/build.txt
+    <section id="install" class="install">
+      <div class="install-in">
+        <div class="install-copy">
+          <h2>Three lines to a clustering.</h2>
+          <p>Cython kernels, called from Python. Hand it a float64 array and one distance. It hands back centroids and a label for every point. You never pass K.</p>
+          <figure class="code">
+            <figcaption><span>Install from the repository root</span><button type="button" data-copy aria-live="polite">Copy</button></figcaption>
+            <pre><code>pip install -r requirements/build.txt
 pip install --no-build-isolation .</code></pre>
-          <pre data-panel="cluster" hidden><code><span class="kw">import</span> numpy <span class="kw">as</span> np
-<span class="kw">from</span> thetan <span class="kw">import</span> TB
+          </figure>
+          <p class="metrics">Eight distance metrics ship with the kernels, including <b>euclidean</b>, <b>cosine</b>, <b>L1</b> and <b>arccos</b>.</p>
+        </div>
+        <div class="console" data-theme="dark">
+          <div class="console-bar">
+            <span class="file">cluster.py</span>
+            <button type="button" data-copy aria-live="polite">Copy</button>
+          </div>
+          <pre class="console-code"><code>import numpy as np
+from thetan import TB
 
-X = np.ascontiguousarray(points, dtype=np.float64)   <span class="c"># (n, d)</span>
-centroids, labels = TB(X, theta=<span class="n">3.6</span>)                  <span class="c"># K is inferred</span>
-<span class="fn">print</span>(<span class="s">f"</span>{<span class="fn">len</span>(centroids)}<span class="s"> clusters"</span>)</code></pre>
-          <pre data-panel="compare" hidden><code><span class="kw">from</span> thetan <span class="kw">import</span> TS, TB
-
-<span class="c"># one pass: fast, but the partition depends on the order of X</span>
-c1, l1 = TS(X, theta=<span class="n">3.6</span>)
-
-<span class="c"># two passes: self-correcting and order-robust, same complexity</span>
-c2, l2 = TB(X, theta=<span class="n">3.6</span>, metric=<span class="s">"euclidean"</span>)</code></pre>
+X = np.ascontiguousarray(points, dtype=np.float64)  # (n, d)
+centroids, labels = TB(X, theta=3.6)
+print(f"{len(centroids)} clusters")  # K is inferred</code></pre>
+          <div class="console-run">
+            <div class="term" aria-live="polite">
+              <p><span class="prompt">$</span> python cluster.py</p>
+              <p class="caret" aria-hidden="true"></p>
+            </div>
+            <svg class="plot" role="img"></svg>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- ============ DOCS ============ -->
-    <section id="docs" class="panel-section" data-scene="ambient">
-      <div class="wrap">
-        <header class="section-head">
-          <p class="kicker">08 · Learn</p>
-          <h2>Docs &amp; <em>tutorials.</em></h2>
-          <p class="section-lede">Guides, tutorials, a <a href="docs/gallery/">gallery of examples</a> and the full API reference.</p>
-        </header>
-        <div class="docs">
-          <a class="doc" href="docs/getting-started/">
-            <span class="doc-kind">Guide</span>
-            <h3>Getting started</h3>
-            <p>Build from source, cluster your first array, read centroids and labels.</p>
-          </a>
-          <a class="doc" href="docs/guide/choosing-theta/">
-            <span class="doc-kind">Tutorial</span>
-            <h3>Choosing θ</h3>
-            <p>The Theorem 1 rule of thumb, and a sweep that shows how the clusters found change with θ.</p>
-          </a>
-          <a class="doc" href="docs/guide/ts-to-tb/">
-            <span class="doc-kind">Tutorial</span>
-            <h3>From TS to TB</h3>
-            <p>Reproduce the ordering problem and watch the two-pass correction fix it, step by step.</p>
-          </a>
-          <a class="doc" href="docs/api/">
-            <span class="doc-kind">Reference</span>
-            <h3>API</h3>
-            <p>TS, TB and TBSCAN, plus DBSCAN, metrics and helpers, from their numpydoc docstrings.</p>
-          </a>
-          <a class="doc" href="docs/theory/">
-            <span class="doc-kind">Theory</span>
-            <h3>Proofs &amp; guarantees</h3>
-            <p>Every lemma and theorem behind the steps of TB, stated in one place.</p>
-          </a>
-          <a class="doc" href="#" data-soon="Benchmark reproduction guide coming soon.">
-            <span class="doc-kind">Benchmarks</span>
-            <h3>Reproduce the paper</h3>
-            <p>Scripts for the ablation, sensitivity, scalability and order studies.</p>
-            <span class="soon">Soon</span>
-          </a>
-        </div>
+    <section id="cite" class="cite">
+      <div class="head">
+        <h2>Cite Thetan</h2>
+        <p><b>Thetan Berserker Clustering.</b> Eleftherios Garyfallidis, Serge Koudoro, Jong Sung Park, Sai Prajwal Reddy. Under review. Indiana University Bloomington · University of Michigan.</p>
       </div>
-    </section>
-
-    <!-- ============ CITE ============ -->
-    <section id="cite" class="panel-section" data-scene="ambient">
-      <div class="wrap cite">
-        <div>
-          <p class="kicker">Cite</p>
-          <h2>Thetan Berserker <em>Clustering</em></h2>
-          <p class="authors">Eleftherios Garyfallidis, Serge Koudoro, Jong Sung Park, Sai Prajwal Reddy</p>
-          <p class="muted">Indiana University Bloomington · University of Michigan</p>
-        </div>
-        <div class="code-card">
-          <div class="tabs"><span class="tab-static">BibTeX</span><button class="copy" type="button" data-copy>Copy</button></div>
-          <pre><code>@article{garyfallidis2025thetan,
-  title   = {Thetan Berserker Clustering},
-  author  = {Garyfallidis, Eleftherios and Koudoro, Serge
-             and Park, Jong Sung and Reddy, Sai Prajwal},
-  journal = {IEEE Transactions on Pattern Analysis
-             and Machine Intelligence},
-  year    = {2025}
+      <figure class="code">
+        <figcaption><span>BibTeX</span><button type="button" data-copy aria-live="polite">Copy</button></figcaption>
+        <pre><code>@unpublished{garyfallidis_thetan,
+  title  = {Thetan Berserker Clustering},
+  author = {Garyfallidis, Eleftherios and Koudoro, Serge
+            and Park, Jong Sung and Reddy, Sai Prajwal},
+  note   = {Under review}
 }</code></pre>
-        </div>
-      </div>
+      </figure>
     </section>
   </main>
 
-  <footer class="footer">
-    <div class="wrap footer-inner">
-      <a class="brand" href="#top"><span class="brand-mark">θ</span><span class="brand-word">thetan</span></a>
-      <p>Open source under the BSD license. Built with the algorithm it describes.</p>
-      <nav aria-label="Footer">
-        <a href="#how">Algorithm</a><a href="docs/">Docs</a><a href="docs/citing/">Cite</a><a href="https://github.com/thetan-ai/thetan">GitHub</a>
-      </nav>
-    </div>
+  <footer class="foot">
+    <a class="mark" href="#top">
+      <img src="logo.png" alt="" width="25" height="34">
+      thetan
+    </a>
+    <p>Open source under the BSD license. Built with the algorithm it describes.</p>
+    <nav aria-label="Footer">
+      <a href="docs/">Docs</a>
+      <a href="docs/gallery/">Gallery</a>
+      <a href="docs/api/">API</a>
+      <a href="https://github.com/thetan-ai/thetan">GitHub</a>
+    </nav>
   </footer>
-
-
-  <div class="toast" role="status" aria-live="polite"></div>
-  <div class="tooltip" role="tooltip"></div>
-
-  <script type="module" src="js/main.js"></script>
+</div>
 </body>
 </html>

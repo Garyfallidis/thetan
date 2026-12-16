@@ -27,6 +27,10 @@ venv/
 .installed.cfg
 *.egg
 *.png
+# the project logo is a PNG on purpose
+!docs/_static/logo.png
+!docs/_landing/logo.png
+!docs/_landing/favicon.png
 __config__.py
 
 # PyInstaller

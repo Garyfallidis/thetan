@@ -1,16 +1,16 @@
 /* Thetan theme for pydata-sphinx-theme.
-   Colours and fonts mirror the landing page (docs/_landing/css/style.css):
+   Colours and fonts follow the previous landing page, not the current one (docs/_landing/css/site.css):
    the berserker ember accent on a near-black stage in dark mode, and a warm
    paper background in light mode. The theme's own switcher toggles
    html[data-theme]. */
 
-@import url("https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&family=IBM+Plex+Mono:wght@400;500&family=STIX+Two+Text:ital@0;1&display=swap");
 
 html {
-  --th-serif: "Instrument Serif", Georgia, serif;
-  --pst-font-family-base: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --pst-font-family-heading: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --pst-font-family-monospace: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --th-serif: "Newsreader", Georgia, serif;
+  --pst-font-family-base: "Newsreader", Georgia, serif;
+  --pst-font-family-heading: "Newsreader", Georgia, serif;
+  --pst-font-family-monospace: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --pst-font-weight-heading: 500;
 }
 
@@ -86,7 +86,6 @@ html[data-theme="dark"] {
 
 .bd-content p.subtitle {
   font-family: var(--th-serif);
-  font-style: italic;
   font-size: 1.6rem;
   line-height: 1.25;
   color: var(--th-accent);
@@ -181,8 +180,8 @@ html[data-theme="dark"] {
 
 .th-globaltoc .bd-sidenav li > a.current {
   background: var(--th-accent-soft);
-  box-shadow: inset 2px 0 0 var(--th-accent);
-  border-radius: 0 8px 8px 0;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--th-accent) 35%, transparent);
+  border-radius: 8px;
   font-weight: 500;
 }
 
@@ -225,9 +224,9 @@ div.highlight,
 
 /* API entries */
 dl.py > dt {
-  border-left: 3px solid var(--th-accent);
+  border: 1px solid color-mix(in srgb, var(--th-accent) 30%, transparent);
   background: var(--th-accent-soft);
-  border-radius: 0 8px 8px 0;
+  border-radius: 8px;
   padding: 0.35rem 0.6rem;
 }
 

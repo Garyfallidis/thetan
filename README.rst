@@ -40,9 +40,18 @@ markdown. Build and serve it with
 
 .. code-block::
 
-    pip install -r requirements/docs.txt
+    pip install -r requirements/build.txt -r requirements/docs.txt
     spin docs --serve
 
-then open http://127.0.0.1:8000/.
+then open http://127.0.0.1:8000/. ``spin docs`` compiles thetan before it runs
+Sphinx, so it needs ``requirements/build.txt`` as well as the docs requirements.
+
+The landing page (``docs/_landing``) is plain HTML, CSS and JavaScript with no
+build step. To work on it alone, serve the folder directly; its links into the
+docs only resolve in the full build.
+
+.. code-block::
+
+    python -m http.server 8000 -d docs/_landing
 
 

@@ -1,16 +1,15 @@
 // The θ playground: twelve Gaussians on a flat map. Move θ and Thetan reruns at
-// once; every cluster wears a hue and shows its centroid and θ circle, to scale.
+// once; every cluster shows its ▼ centroid and its θ territory, to scale.
 
-import * as T from './thetan.js';
-import { CLUSTER, assignColors, currentTheme, rgbOf } from './theme.js';
-import { sweepChart } from './charts.js';
+import * as T from './tbtrace.js';
+import { INKS, assignColors, clusterColors, currentTheme, onThemeChange, pin, territory } from './draw.js';
 
 const DATA_SEED = 11; // θ = 3.8 sits on the plateau where TB finds all twelve and TS does not
 const TINY = 8;       // clusters with fewer points are outliers: a hollow ring, no θ circle
 const TAU = Math.PI * 2;
 
 // Twelve unit Gaussians on a jittered map, no two centres closer than 8.5.
-export function makeMapData(seed, { K = 12, W = 24, H = 14, minSep = 8.5, lo = 120, hi = 220 } = {}) {
+function makeMapData(seed, { K = 12, W = 24, H = 14, minSep = 8.5, lo = 120, hi = 220 } = {}) {
   const rng = T.mulberry32(seed);
   const centers = [];
   for (let guard = 0; centers.length < K && guard < 20000; guard++) {
@@ -42,18 +41,100 @@ function cluster(data, theta, seed) {
   const view = (labels, C, K) => {
     const size = new Int32Array(K);
     for (const l of labels) size[l]++;
-    // big clusters choose hues first; neighbours never share one
-    const order = Array.from({ length: K }, (_, k) => k).sort((a, b) => size[b] - size[a]);
-    return { labels, C, K, size, hue: assignColors(C, K, 2, order) };
+    // a colour per cluster, biggest first, so neighbours never match
+    const P = Array.from({ length: K }, (_, k) => [C[k * 2], C[k * 2 + 1]]);
+    const hue = assignColors(P, P.map((_, k) => k).sort((a, b) => size[b] - size[a]));
+    return { labels, C, K, size, hue };
   };
   return { theta, ms, tb: view(res.labels, res.centroids, res.K), ts: view(tsLabels, tr.M1, tr.K1) };
 }
 
-export function mountPlayground(root) {
-  const canvas = root.querySelector('[data-map] canvas');
+// ---------- K(θ) chart: TB and TS on a log axis, with a crosshair and click-to-set ----------
+
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+let tip = null;
+function showTip(html, x, y) {
+  if (!tip) { tip = document.createElement('div'); tip.className = 'play-tip'; tip.setAttribute('role', 'status'); document.body.append(tip); }
+  tip.innerHTML = html;
+  tip.hidden = false;
+  const r = tip.getBoundingClientRect();
+  let left = x + 14, top = y - r.height - 10;
+  if (left + r.width > window.innerWidth - 8) left = x - r.width - 14;
+  if (top < 8) top = y + 16;
+  tip.style.left = `${Math.max(8, left)}px`;
+  tip.style.top = `${top}px`;
+}
+function hideTip() { if (tip) tip.hidden = true; }
+
+function sweepChart(container, { thetas, tb, ts, trueK, onPick }) {
+  const W = 380, H = 150, l = 34, r = 8, t = 8, b = 22;
+  const all = [...tb, ...ts, trueK];
+  const lo = Math.max(1, Math.min(...all) * 0.8), hi = Math.max(...all) * 1.25;
+  const tx = (v) => l + ((v - thetas[0]) / (thetas[thetas.length - 1] - thetas[0])) * (W - l - r);
+  const ty = (k) => t + (1 - (Math.log10(k) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo))) * (H - t - b);
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Clusters inferred by TB and TS across theta' });
+
+  for (const k of [1, 3, 10, 30, 100, 300, 1000, 3000]) {
+    if (k < lo || k > hi) continue;
+    el('line', { x1: l, x2: W - r, y1: ty(k), y2: ty(k), class: 'grid' }, svg);
+    el('text', { x: l - 6, y: ty(k) + 4, 'text-anchor': 'end' }, svg).textContent = k;
+  }
+  for (let v = Math.ceil(thetas[0]); v <= thetas[thetas.length - 1]; v++) {
+    el('text', { x: tx(v), y: H - 6, 'text-anchor': 'middle' }, svg).textContent = v;
+  }
+  el('line', { x1: l, x2: W - r, y1: H - b, y2: H - b, class: 'axis' }, svg);
+  el('line', { x1: l, x2: W - r, y1: ty(trueK), y2: ty(trueK), class: 'true' }, svg);
+  const poly = (ys) => ys.map((k, i) => `${i ? 'L' : 'M'}${tx(thetas[i]).toFixed(1)},${ty(Math.max(lo, k)).toFixed(1)}`).join('');
+  el('path', { d: poly(ts), class: 'ts' }, svg);
+  el('path', { d: poly(tb), class: 'tb' }, svg);
+
+  const marker = el('g', { 'pointer-events': 'none' }, svg);
+  const mLine = el('line', { y1: t, y2: H - b, class: 'mark' }, marker);
+  const mDot = el('circle', { r: 4.5, class: 'dot' }, marker);
+  const hover = el('line', { y1: t, y2: H - b, class: 'hover', opacity: 0 }, svg);
+
+  const nearest = (clientX) => {
+    const box = svg.getBoundingClientRect();
+    const x = ((clientX - box.left) / box.width) * W;
+    let best = 0;
+    thetas.forEach((v, i) => { if (Math.abs(tx(v) - x) < Math.abs(tx(thetas[best]) - x)) best = i; });
+    return best;
+  };
+  const hit = el('rect', { x: l, y: t, width: W - l - r, height: H - t - b, fill: 'transparent', style: 'cursor: crosshair' }, svg);
+  hit.addEventListener('pointermove', (e) => {
+    const i = nearest(e.clientX);
+    hover.setAttribute('x1', tx(thetas[i])); hover.setAttribute('x2', tx(thetas[i])); hover.setAttribute('opacity', 0.5);
+    showTip(`θ = ${thetas[i].toFixed(2)}<span>TB K = ${tb[i]} · TS K = ${ts[i]} · true ${trueK}</span><span>click to set θ</span>`, e.clientX, e.clientY);
+  });
+  hit.addEventListener('pointerleave', () => { hover.setAttribute('opacity', 0); hideTip(); });
+  hit.addEventListener('click', (e) => onPick(thetas[nearest(e.clientX)]));
+
+  container.replaceChildren(svg);
+  return {
+    setTheta(theta) {
+      const x = tx(Math.min(thetas[thetas.length - 1], Math.max(thetas[0], theta)));
+      let i = 0;
+      thetas.forEach((v, j) => { if (Math.abs(v - theta) < Math.abs(thetas[i] - theta)) i = j; });
+      mLine.setAttribute('x1', x); mLine.setAttribute('x2', x);
+      mDot.setAttribute('cx', x); mDot.setAttribute('cy', ty(Math.max(lo, tb[i])));
+    },
+  };
+}
+
+// ---------- the section ----------
+
+function mountPlayground(root) {
+  const canvas = root.querySelector('.play-map canvas');
   const ctx = canvas.getContext('2d');
-  const slider = root.querySelector('#theta-slider');
-  const out = root.querySelector('#theta-out');
+  const slider = root.querySelector('input[type="range"]');
+  const out = root.querySelector('output');
   const segBtns = [...root.querySelectorAll('.seg button')];
   const field = (k) => root.querySelector(`[data-play="${k}"]`);
   const sweepBox = root.querySelector('[data-sweep]');
@@ -93,68 +174,36 @@ export function mountPlayground(root) {
 
   function draw() {
     if (!W) return;
-    const theme = currentTheme(), dark = theme === 'dark';
-    const hues = CLUSTER[theme].map(rgbOf);
-    const ink = dark ? '238, 240, 246' : '15, 17, 25';
-    const muted = dark ? '150, 158, 178' : '106, 112, 130';
+    const { ink, dust: muted, grid, halo } = INKS[currentTheme()], HUES = clusterColors();
     const v = result[method], theta = result.theta;
     ctx.clearRect(0, 0, W, H);
 
     // faint graph-paper dots, one every 2 units
-    ctx.fillStyle = dark ? 'rgba(255, 255, 255, 0.045)' : 'rgba(15, 17, 26, 0.08)';
+    ctx.fillStyle = grid;
     const [x0, x1, y0, y1] = bounds;
     for (let gx = Math.ceil(x0 / 2) * 2; gx <= x1; gx += 2) {
       for (let gy = Math.ceil(y0 / 2) * 2; gy <= y1; gy += 2) ctx.fillRect(px(gx) - 0.75, py(gy) - 0.75, 1.5, 1.5);
     }
 
     // θ around every real cluster, to scale
-    ctx.setLineDash([4, 5]);
-    ctx.lineWidth = 1;
     for (let k = 0; k < v.K; k++) {
-      if (v.size[k] < TINY) continue;
-      const c = hues[v.hue[k]];
-      ctx.beginPath();
-      ctx.arc(px(v.C[k * 2]), py(v.C[k * 2 + 1]), theta * sc, 0, TAU);
-      ctx.fillStyle = `rgba(${c}, ${dark ? 0.05 : 0.06})`;
-      ctx.fill();
-      ctx.strokeStyle = `rgba(${c}, 0.5)`;
-      ctx.stroke();
+      if (v.size[k] >= TINY) territory(ctx, px(v.C[k * 2]), py(v.C[k * 2 + 1]), theta * sc, HUES[v.hue[k]], ink);
     }
-    ctx.setLineDash([]);
 
-    // points, in their cluster's hue
+    // points in their cluster's colour; an outlier cluster's points in grey
     const r = Math.max(1.4, Math.min(2.2, sc * 0.16));
     for (let i = 0; i < data.n; i++) {
       const l = v.labels[i];
-      ctx.fillStyle = v.size[l] < TINY ? `rgba(${muted}, 0.9)` : `rgba(${hues[v.hue[l]]}, 0.85)`;
+      ctx.fillStyle = v.size[l] < TINY ? `rgba(${muted}, 0.9)` : `rgba(${HUES[v.hue[l]]}, 0.85)`;
       ctx.beginPath();
       ctx.arc(px(data.X[i * 2]), py(data.X[i * 2 + 1]), r, 0, TAU);
       ctx.fill();
     }
 
-    // centroids; an outlier cluster gets a hollow ring
+    // centroids as the hero's ▼; an outlier cluster's is hollow and grey
     for (let k = 0; k < v.K; k++) {
-      const x = px(v.C[k * 2]), y = py(v.C[k * 2 + 1]);
-      if (v.size[k] < TINY) {
-        ctx.beginPath();
-        ctx.arc(x, y, 4, 0, TAU);
-        ctx.strokeStyle = `rgba(${muted}, 1)`;
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        continue;
-      }
-      const c = hues[v.hue[k]];
-      ctx.save();
-      if (dark) { ctx.shadowColor = `rgba(${c}, 0.9)`; ctx.shadowBlur = 12; }
-      ctx.beginPath();
-      ctx.arc(x, y, 5.5, 0, TAU);
-      ctx.fillStyle = `rgb(${c})`;
-      ctx.fill();
-      ctx.restore();
-      ctx.beginPath();
-      ctx.arc(x, y, 2.2, 0, TAU);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-      ctx.fill();
+      const out = v.size[k] < TINY;
+      pin(ctx, px(v.C[k * 2]), py(v.C[k * 2 + 1]), out ? 4.5 : 6, out ? muted : HUES[v.hue[k]], halo, { hollow: out });
     }
 
     // scale bar: how long θ is on this map
@@ -164,7 +213,7 @@ export function mountPlayground(root) {
     ctx.beginPath();
     ctx.moveTo(bx, by - 4); ctx.lineTo(bx, by); ctx.lineTo(bx + len, by); ctx.lineTo(bx + len, by - 4);
     ctx.stroke();
-    ctx.font = '500 11px "Geist Mono", ui-monospace, monospace';
+    ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
     ctx.fillStyle = `rgba(${ink}, 0.85)`;
     ctx.textAlign = 'left';
     ctx.fillText(`θ = ${theta.toFixed(1)}`, bx, by - 9);
@@ -217,7 +266,7 @@ export function mountPlayground(root) {
 
   function syncSliderFill() {
     const f = ((slider.value - slider.min) / (slider.max - slider.min)) * 100;
-    slider.style.setProperty('--fill', `${f}%`);
+    slider.style.setProperty('--p', `${f}%`);
   }
 
   let pending = 0;
@@ -249,9 +298,11 @@ export function mountPlayground(root) {
   new IntersectionObserver(([e]) => {
     if (e.isIntersecting && !swept) { swept = true; runSweep(); }
   }, { rootMargin: '400px' }).observe(root);
+  onThemeChange(draw);
   syncSliderFill();
   readout();
   resize();
-
-  return { redraw: draw };
 }
+
+const section = document.querySelector('.play');
+if (section) mountPlayground(section);
